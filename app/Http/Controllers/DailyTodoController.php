@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Carbon;
 use Illuminate\Validation\Rule;
 
 class DailyTodoController extends Controller
@@ -29,6 +30,7 @@ class DailyTodoController extends Controller
             'weekday_date' => ['required', 'date_format:Y-m-d', Rule::in($this->currentWeekDateStrings())],
             'date' => ['nullable', 'date_format:Y-m-d', Rule::in($this->currentWeekDateStrings())],
             'title' => ['required', 'string', 'max:255'],
+            'recurring_type' => ['required', Rule::in(['none', 'daily', 'weekly', 'monthly', 'yearly'])],
         ]);
         $todoDate = $data['date'] ?? $data['weekday_date'];
 
@@ -36,6 +38,7 @@ class DailyTodoController extends Controller
             'user_id' => $request->attributes->get('currentUser')->id,
             'todo_date' => $todoDate,
             'title' => $data['title'],
+            'recurring_type' => $data['recurring_type'],
             'is_completed' => false,
             'created_at' => now(),
             'updated_at' => now(),
@@ -79,11 +82,17 @@ class DailyTodoController extends Controller
         $data = $request->validate([
             'date' => ['required', 'date_format:Y-m-d', Rule::in($this->currentWeekDateStrings())],
         ]);
-        $deleted = DB::table('daily_todos')
+        $todo = DB::table('daily_todos')
             ->where('id', $item)
             ->where('user_id', $request->attributes->get('currentUser')->id)
-            ->delete();
-        abort_unless($deleted, 404);
+            ->first();
+        abort_unless($todo, 404);
+        if ($todo->recurring_source_id !== null) {
+            DB::table('daily_todos')->where('id', $item)->update(['is_deleted' => true, 'updated_at' => now()]);
+        } else {
+            DB::table('daily_todos')->where('recurring_source_id', $item)->delete();
+            DB::table('daily_todos')->where('id', $item)->delete();
+        }
 
         return redirect()->route('tasks.index', [
             'view' => 'todos',
@@ -103,5 +112,41 @@ class DailyTodoController extends Controller
             static fn (int $offset): string => $weekStart->copy()->addDays($offset)->toDateString(),
             range(0, 6),
         );
+    }
+
+    public static function materializeRecurring(int|string $userId, string $date): void
+    {
+        $target = Carbon::parse($date);
+        $sources = DB::table('daily_todos')
+            ->where('user_id', $userId)
+            ->whereNull('recurring_source_id')
+            ->where('recurring_type', '<>', 'none')
+            ->whereDate('todo_date', '<=', $date)
+            ->get();
+
+        foreach ($sources as $source) {
+            $start = Carbon::parse($source->todo_date);
+            $matches = match ($source->recurring_type) {
+                'daily' => true,
+                'weekly' => $start->dayOfWeek === $target->dayOfWeek,
+                'monthly' => min($start->day, $target->copy()->endOfMonth()->day) === $target->day,
+                'yearly' => $start->month === $target->month
+                    && min($start->day, $target->copy()->endOfMonth()->day) === $target->day,
+                default => false,
+            };
+            if (!$matches || $date === $source->todo_date) continue;
+
+            DB::table('daily_todos')->insertOrIgnore([
+                'user_id' => $userId,
+                'todo_date' => $date,
+                'title' => $source->title,
+                'recurring_type' => 'none',
+                'recurring_source_id' => $source->id,
+                'is_deleted' => false,
+                'is_completed' => false,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        }
     }
 }

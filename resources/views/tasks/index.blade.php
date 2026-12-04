@@ -110,6 +110,9 @@
                         </form>
                         <span class="daily-todos-item-type">To-do</span>
                         <span class="daily-todos-item-title">{{ $todo->title }}</span>
+                        @if (($todo->recurring_type ?? 'none') !== 'none')
+                            <span class="daily-todos-item-type"><i class="fa-solid fa-repeat" aria-hidden="true"></i> {{ ['daily' => 'Harian', 'weekly' => 'Mingguan', 'monthly' => 'Bulanan', 'yearly' => 'Tahunan'][$todo->recurring_type] ?? '' }}</span>
+                        @endif
                         <form method="post" action="{{ route('daily-todos.destroy', $todo->id) }}">
                             @csrf
                             @method('delete')
@@ -173,6 +176,14 @@
                     value="{{ old('_form') === 'daily_todo_create' ? old('title') : '' }}"
                     required
                 >
+                <label for="dailyTodoRecurrence">Ulangi</label>
+                <select id="dailyTodoRecurrence" name="recurring_type" required>
+                    <option value="none" @selected(old('recurring_type', 'none') === 'none')>Tidak berulang</option>
+                    <option value="daily" @selected(old('recurring_type') === 'daily')>Setiap hari</option>
+                    <option value="weekly" @selected(old('recurring_type') === 'weekly')>Setiap minggu</option>
+                    <option value="monthly" @selected(old('recurring_type') === 'monthly')>Setiap bulan</option>
+                    <option value="yearly" @selected(old('recurring_type') === 'yearly')>Setiap tahun</option>
+                </select>
                 <div class="daily-todos-dialog-actions">
                     <button class="daily-todos-cancel" type="button" data-close-daily-todo-dialog>Batal</button>
                     <button class="daily-todos-submit" type="submit">

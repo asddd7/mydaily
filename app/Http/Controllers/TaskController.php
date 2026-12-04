@@ -40,9 +40,12 @@ class TaskController extends Controller
             ? $todoDateInput
             : $today->toDateString();
 
+        DailyTodoController::materializeRecurring($userId, $todoDate);
+
         $dailyTodos = DB::table('daily_todos')
             ->where('user_id', $userId)
             ->where('todo_date', $todoDate)
+            ->where('is_deleted', false)
             ->orderBy('id')
             ->get();
         $knownCategories = DB::table('tugas')
