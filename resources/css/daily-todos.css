@@ -274,6 +274,10 @@
 
 .daily-todos-expanded-heading h3 { margin: 3px 0 0; font-size: 18px; }
 .daily-todos-expanded-heading > span { color: var(--daily-todo-muted); font-size: 12px; }
+.daily-todos-week-view-heading { display: grid; gap: 16px; }
+.daily-todos-week-view-heading h2 { margin: 3px 0 0; color: var(--daily-todo-ink); font-size: clamp(20px, 3vw, 28px); }
+.content .daily-todos-page a.daily-todos-back-link { display: inline-flex; width: fit-content; align-items: center; gap: 8px; color: #426fa9; font-size: 13px; font-weight: 700; text-decoration: none; }
+.content .daily-todos-page a.daily-todos-back-link:hover { color: #245fb3; }
 
 .daily-todos-day-grid {
     display: grid;
@@ -312,11 +316,25 @@
 
 @media (max-width: 600px) {
     .content .tasks-page .daily-todos-integrated { padding: 14px 10px; }
-    .daily-todos-day-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .content .daily-todos-page a.daily-todos-calendar-row { grid-template-columns: 34px minmax(0, 1fr) auto 12px; gap: 9px; padding: 10px; }
+    .daily-todos-day-grid { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+    .daily-todos-day-card { min-height: 0; padding: 12px; }
+    .daily-todos-day-card h4 { grid-template-columns: 1fr auto; align-items: baseline; }
+    .daily-todos-day-card h4 span { font-size: 11px; }
+    .daily-todos-day-card h4 strong { font-size: 12px; }
+    .daily-todos-day-card .daily-todos-item { grid-template-columns: 27px minmax(0, 1fr) 28px; min-height: 48px; gap: 8px; padding: 8px; }
+    .daily-todos-day-card .daily-todos-item-title { font-size: 13px; }
+    .daily-todos-day-card .daily-todos-item-type { grid-column: 2 / 3; }
+    .daily-todos-day-card .daily-todos-item > form:last-child { grid-column: 3; grid-row: 1; }
+    .content .daily-todos-page a.daily-todos-calendar-row { grid-template-columns: 34px minmax(0, 1fr) auto; gap: 8px; padding: 10px; }
     .daily-todos-calendar-icon { width: 34px; height: 34px; }
-    .daily-todos-calendar-days { grid-template-columns: repeat(7, minmax(20px, 1fr)); gap: 3px; }
-    .daily-todos-calendar-days span { height: 25px; font-size: 10px; }
+    .daily-todos-calendar-label strong { font-size: 13px; }
+    .daily-todos-calendar-label small { font-size: 11px; }
+    .daily-todos-calendar-days { grid-column: 1 / -1; grid-row: 2; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+    .daily-todos-calendar-days span { height: 28px; font-size: 10px; }
+    .daily-todos-calendar-count { grid-column: 3; grid-row: 1; font-size: 11px; }
+    .daily-todos-calendar-chevron { display: none; }
+    .daily-todos-expanded-heading { align-items: center; }
+    .daily-todos-expanded-heading > span { white-space: nowrap; }
 }
 
 .daily-todos-page .daily-todos-date-loading[hidden] {

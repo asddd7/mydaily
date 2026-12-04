@@ -59,6 +59,7 @@
         tabindex="0"
         @if ($activeView !== 'todos') hidden @endif
     >
+        @if (!$weekSelected)
         <div class="daily-todos-integrated-heading">
             <div>
                 <p class="daily-todos-eyebrow">DAFTAR HARIAN</p>
@@ -86,12 +87,15 @@
                 </a>
             @endforeach
         </nav>
-
-        <div class="daily-todos-expanded-week">
+        @else
+        <div class="daily-todos-week-view-heading">
+            <a class="daily-todos-back-link" href="{{ route('tasks.index', ['view' => 'todos']) }}"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Kalender</a>
             <div class="daily-todos-expanded-heading">
-                <div><p class="daily-todos-eyebrow">MINGGU TERPILIH</p><h3>{{ $selectedWeekStart->translatedFormat('d M') }} – {{ $selectedWeekStart->copy()->addDays(6)->translatedFormat('d M Y') }}</h3></div>
+                <div><p class="daily-todos-eyebrow">MINGGU TERPILIH</p><h2>{{ $selectedWeekStart->translatedFormat('d M') }} – {{ $selectedWeekStart->copy()->addDays(6)->translatedFormat('d M Y') }}</h2></div>
                 <span>{{ $dailyTodos->count() }} to-do</span>
             </div>
+        </div>
+        <div class="daily-todos-expanded-week">
             <div class="daily-todos-day-grid">
                 @foreach ($weekDates as $weekDate)
                     @php($weekDateString = $weekDate->toDateString())
@@ -116,6 +120,7 @@
                 @endforeach
             </div>
         </div>
+        @endif
 
         <div class="daily-todos-date-loading" data-daily-todo-date-loading role="status" aria-live="polite" hidden>
             <span class="daily-todos-date-loading-spinner" aria-hidden="true"></span>

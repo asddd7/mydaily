@@ -41,6 +41,7 @@ class TaskController extends Controller
         $selectedWeek = $calendarWeeks->first(
             fn (array $week): bool => $week['start']->toDateString() === $requestedWeek
         );
+        $weekSelected = $selectedWeek !== null;
         $selectedWeekStart = $selectedWeek['start'] ?? $weekStart;
         $weekDates = collect(range(0, 6))->map(fn (int $offset): Carbon => $selectedWeekStart->copy()->addDays($offset));
         $weekDateStrings = $weekDates->map(fn (Carbon $date): string => $date->toDateString());
@@ -136,6 +137,7 @@ class TaskController extends Controller
             'weekDates' => $weekDates,
             'calendarWeeks' => $calendarWeeks,
             'selectedWeekStart' => $selectedWeekStart,
+            'weekSelected' => $weekSelected,
             'todosByDate' => $todosByDate,
             'activeView' => $activeView,
             'search' => $search,
