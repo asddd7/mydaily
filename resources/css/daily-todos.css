@@ -301,10 +301,11 @@
 .daily-todos-day-card h4 strong { color: var(--daily-todo-ink); font-size: 13px; }
 .daily-todos-day-empty { margin: 0; color: #a0aaba; font-size: 11px; line-height: 1.45; }
 .daily-todos-day-card .daily-todos-list { gap: 6px; }
-.daily-todos-day-card .daily-todos-item { grid-template-columns: 22px minmax(0, 1fr) 24px; gap: 5px; padding: 7px 5px; }
+.daily-todos-day-card .daily-todos-item { grid-template-columns: 22px minmax(0, 1fr) 28px 28px; gap: 4px; padding: 7px 5px; }
 .daily-todos-day-card .daily-todos-item-title { grid-column: 2; font-size: 11px; line-height: 1.4; }
-.daily-todos-day-card .daily-todos-item > form:last-child { grid-column: 3; grid-row: 1; }
-.daily-todos-day-card .daily-todos-item-type { grid-column: 2 / 4; font-size: 9px; }
+.daily-todos-day-card .daily-todos-item-type { grid-column: 2 / 3; grid-row: 2; font-size: 9px; }
+.daily-todos-day-card .daily-todos-edit { grid-column: 3; grid-row: 1; }
+.daily-todos-day-card .daily-todos-item > form:last-child { grid-column: 4; grid-row: 1; }
 
 @media (max-width: 900px) {
     .daily-todos-day-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -321,10 +322,11 @@
     .daily-todos-day-card h4 { grid-template-columns: 1fr auto; align-items: baseline; }
     .daily-todos-day-card h4 span { font-size: 11px; }
     .daily-todos-day-card h4 strong { font-size: 12px; }
-    .daily-todos-day-card .daily-todos-item { grid-template-columns: 27px minmax(0, 1fr) 28px; min-height: 48px; gap: 8px; padding: 8px; }
+    .daily-todos-day-card .daily-todos-item { grid-template-columns: 27px minmax(0, 1fr) 28px 28px; min-height: 48px; gap: 6px; padding: 8px; }
     .daily-todos-day-card .daily-todos-item-title { font-size: 13px; }
-    .daily-todos-day-card .daily-todos-item-type { grid-column: 2 / 3; }
-    .daily-todos-day-card .daily-todos-item > form:last-child { grid-column: 3; grid-row: 1; }
+    .daily-todos-day-card .daily-todos-item-type { grid-column: 2 / 3; grid-row: 2; }
+    .daily-todos-day-card .daily-todos-edit { grid-column: 3; grid-row: 1; }
+    .daily-todos-day-card .daily-todos-item > form:last-child { grid-column: 4; grid-row: 1; }
     .content .daily-todos-page a.daily-todos-calendar-row { grid-template-columns: 34px minmax(0, 1fr) auto; gap: 8px; padding: 10px; }
     .daily-todos-calendar-icon { width: 34px; height: 34px; }
     .daily-todos-calendar-label strong { font-size: 13px; }
@@ -613,6 +615,26 @@
     box-shadow: none;
 }
 
+.content .daily-todos-page button.daily-todos-edit {
+    display: grid;
+    width: 36px;
+    height: 36px;
+    place-items: center;
+    border: 0;
+    border-radius: 12px;
+    background: transparent;
+    color: #8393a8;
+    cursor: pointer;
+    transition: background var(--daily-todo-ease), color var(--daily-todo-ease), transform var(--daily-todo-ease);
+}
+
+.content .daily-todos-page button.daily-todos-edit:hover {
+    transform: scale(1.04);
+    background: #eef5ff;
+    color: #3276d2;
+    box-shadow: none;
+}
+
 .daily-todos-empty {
     display: grid;
     justify-items: center;
@@ -733,6 +755,7 @@
 }
 
 .content .daily-todos-page .daily-todos-dialog-form > select[name="weekday_date"],
+.content .daily-todos-page .daily-todos-dialog-form > select[name="recurring_type"],
 .content .daily-todos-page .daily-todos-dialog-form > input[type="date"][name="date"] {
     width: 100%;
     min-height: 46px;
@@ -748,6 +771,7 @@
 }
 
 .content .daily-todos-page .daily-todos-dialog-form > select[name="weekday_date"]:focus,
+.content .daily-todos-page .daily-todos-dialog-form > select[name="recurring_type"]:focus,
 .content .daily-todos-page .daily-todos-dialog-form > input[type="date"][name="date"]:focus {
     border-color: #a9c8ef !important;
     box-shadow: 0 0 0 4px rgb(73 135 205 / 10%);
@@ -760,6 +784,10 @@
     font-size: 11px;
     font-weight: 400;
 }
+
+.daily-todos-edit-hint,
+.daily-todos-edit-error { margin: -8px 0 0; color: #78879b; font-size: 12px; line-height: 1.5; }
+.daily-todos-edit-error { margin: 0; color: #b54747; }
 
 .daily-todos-date-hint {
     margin-top: -12px;

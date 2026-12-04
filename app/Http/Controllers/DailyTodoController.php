@@ -80,6 +80,53 @@ class DailyTodoController extends Controller
         ]);
     }
 
+    public function update(Request $request, int $item): RedirectResponse
+    {
+        $userId = $request->attributes->get('currentUser')->id;
+        $data = $request->validate([
+            'date' => ['required', 'date_format:Y-m-d', Rule::in($this->currentWeekDateStrings())],
+            'title' => ['required', 'string', 'max:255'],
+            'recurring_type' => ['required', Rule::in(['none', 'daily', 'weekly', 'monthly', 'yearly'])],
+        ]);
+
+        $todo = DB::table('daily_todos')->where('id', $item)->where('user_id', $userId)->first();
+        abort_unless($todo, 404);
+        $sourceId = $todo->recurring_source_id ?? $todo->id;
+
+        DB::transaction(function () use ($todo, $sourceId, $userId, $data): void {
+            $source = DB::table('daily_todos')
+                ->where('id', $sourceId)
+                ->where('user_id', $userId)
+                ->lockForUpdate()
+                ->first();
+            abort_unless($source, 404);
+
+            if ($source->recurring_type !== 'none' || $todo->recurring_source_id !== null) {
+                DB::table('daily_todos')->where('id', $sourceId)->where('user_id', $userId)->update([
+                    'title' => $data['title'],
+                    'recurring_type' => $data['recurring_type'],
+                    'updated_at' => now(),
+                ]);
+                DB::table('daily_todos')->where('recurring_source_id', $sourceId)->where('user_id', $userId)->update([
+                    'title' => $data['title'],
+                    'updated_at' => now(),
+                ]);
+            } else {
+                DB::table('daily_todos')->where('id', $todo->id)->where('user_id', $userId)->update([
+                    'title' => $data['title'],
+                    'recurring_type' => $data['recurring_type'],
+                    'updated_at' => now(),
+                ]);
+            }
+        });
+
+        return redirect()->route('tasks.index', [
+            'view' => 'todos',
+            'todo_date' => $data['date'],
+            'todo_week' => Carbon::parse($data['date'])->startOfWeek(Carbon::MONDAY)->toDateString(),
+        ])->with('status', 'To-do berhasil diperbarui.');
+    }
+
     public function destroy(Request $request, int $item): RedirectResponse
     {
         $data = $request->validate([

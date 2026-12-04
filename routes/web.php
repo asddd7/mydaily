@@ -76,6 +76,7 @@ Route::post('/tasks/import', [TaskController::class, 'import'])->name('tasks.imp
 
 Route::get('/daily-todos', [DailyTodoController::class, 'index'])->name('daily-todos.index');
 Route::post('/daily-todos', [DailyTodoController::class, 'store'])->name('daily-todos.store');
+Route::put('/daily-todos/{item}', [DailyTodoController::class, 'update'])->name('daily-todos.update');
 Route::patch('/daily-todos/{item}/toggle', [DailyTodoController::class, 'toggle'])->name('daily-todos.toggle');
 Route::delete('/daily-todos/{item}', [DailyTodoController::class, 'destroy'])->name('daily-todos.destroy');
 

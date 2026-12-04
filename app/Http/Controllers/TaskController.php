@@ -66,6 +66,16 @@ class TaskController extends Controller
             ->orderBy('id')
             ->get()
             ->groupBy('todo_date');
+        $visibleTodos = $todosByDate->flatten(1);
+        $recurrenceSources = DB::table('daily_todos')
+            ->where('user_id', $userId)
+            ->whereIn('id', $visibleTodos->pluck('recurring_source_id')->filter()->unique())
+            ->pluck('recurring_type', 'id');
+        foreach ($visibleTodos as $todo) {
+            $todo->series_recurring_type = $todo->recurring_source_id !== null
+                ? ($recurrenceSources[$todo->recurring_source_id] ?? 'none')
+                : ($todo->recurring_type ?? 'none');
+        }
         $dailyTodos = $todosByDate->only($weekDateStrings->all())->flatten(1);
         $knownCategories = DB::table('tugas')
             ->where('user_id', $userId)

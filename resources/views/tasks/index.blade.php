@@ -110,7 +110,8 @@
                                     <li @class(['daily-todos-item', 'is-completed' => $todo->is_completed])>
                                         <form method="post" action="{{ route('daily-todos.toggle', $todo->id) }}">@csrf @method('patch')<input type="hidden" name="date" value="{{ $weekDateString }}"><button class="daily-todos-check" type="submit" aria-label="{{ $todo->is_completed ? 'Tandai belum selesai' : 'Tandai selesai' }}: {{ $todo->title }}"><i class="fa-solid fa-check" aria-hidden="true"></i></button></form>
                                         <span class="daily-todos-item-title">{{ $todo->title }}</span>
-                                        @if (($todo->recurring_type ?? 'none') !== 'none')<span class="daily-todos-item-type"><i class="fa-solid fa-repeat" aria-hidden="true"></i> {{ ['daily' => 'Harian', 'weekly' => 'Mingguan', 'monthly' => 'Bulanan', 'yearly' => 'Tahunan'][$todo->recurring_type] ?? '' }}</span>@endif
+                                        @if (($todo->series_recurring_type ?? 'none') !== 'none')<span class="daily-todos-item-type"><i class="fa-solid fa-repeat" aria-hidden="true"></i> {{ ['daily' => 'Harian', 'weekly' => 'Mingguan', 'monthly' => 'Bulanan', 'yearly' => 'Tahunan'][$todo->series_recurring_type] ?? '' }}</span>@endif
+                                        <button class="daily-todos-edit" type="button" data-edit-daily-todo data-todo-id="{{ $todo->id }}" data-todo-title="{{ $todo->title }}" data-recurring-type="{{ $todo->series_recurring_type ?? 'none' }}" data-todo-date="{{ $weekDateString }}" data-update-url="{{ route('daily-todos.update', $todo->id) }}" aria-label="Edit to-do: {{ $todo->title }}"><i class="fa-regular fa-pen-to-square" aria-hidden="true"></i></button>
                                         <form method="post" action="{{ route('daily-todos.destroy', $todo->id) }}">@csrf @method('delete')<input type="hidden" name="date" value="{{ $weekDateString }}"><button class="daily-todos-delete" type="submit" aria-label="Hapus to-do: {{ $todo->title }}"><i class="fa-regular fa-trash-can" aria-hidden="true"></i></button></form>
                                     </li>
                                 @endforeach
@@ -191,6 +192,35 @@
                         <i class="fa-solid fa-plus" aria-hidden="true"></i>
                         Tambahkan
                     </button>
+                </div>
+            </form>
+        </dialog>
+        <dialog class="daily-todos-dialog" data-edit-daily-todo-dialog aria-labelledby="editDailyTodoDialogTitle" @if ($errors->any() && old('_form') === 'daily_todo_edit') data-reopen @endif>
+            <form method="post" action="{{ route('daily-todos.update', old('_todo_id', 0)) }}" class="daily-todos-dialog-form" data-edit-daily-todo-form>
+                @csrf
+                @method('put')
+                <input type="hidden" name="_form" value="daily_todo_edit">
+                <input type="hidden" name="_todo_id" value="{{ old('_todo_id') }}">
+                <input type="hidden" name="date" value="{{ old('date', $todoDate) }}">
+                <div class="daily-todos-dialog-heading">
+                    <div><p class="daily-todos-eyebrow">PERBARUI TO-DO</p><h2 id="editDailyTodoDialogTitle">Edit to-do</h2></div>
+                    <button class="daily-todos-dialog-close" type="button" data-close-daily-todo-dialog aria-label="Tutup dialog"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+                </div>
+                @if ($errors->any() && old('_form') === 'daily_todo_edit')<p class="daily-todos-edit-error" role="alert">{{ $errors->first() }}</p>@endif
+                <label for="editDailyTodoTitle">Nama to-do</label>
+                <input id="editDailyTodoTitle" type="text" name="title" maxlength="255" value="{{ old('_form') === 'daily_todo_edit' ? old('title') : '' }}" required>
+                <label for="editDailyTodoRecurrence">Pengulangan</label>
+                <select id="editDailyTodoRecurrence" name="recurring_type" required>
+                    <option value="none" @selected(old('recurring_type', 'none') === 'none')>Tidak berulang</option>
+                    <option value="daily" @selected(old('recurring_type') === 'daily')>Setiap hari</option>
+                    <option value="weekly" @selected(old('recurring_type') === 'weekly')>Setiap minggu</option>
+                    <option value="monthly" @selected(old('recurring_type') === 'monthly')>Setiap bulan</option>
+                    <option value="yearly" @selected(old('recurring_type') === 'yearly')>Setiap tahun</option>
+                </select>
+                <small class="daily-todos-edit-hint">Jika to-do berulang, perubahan nama dan jadwal berlaku untuk seluruh rangkaian.</small>
+                <div class="daily-todos-dialog-actions">
+                    <button class="daily-todos-cancel" type="button" data-close-daily-todo-dialog>Batal</button>
+                    <button class="daily-todos-submit" type="submit"><i class="fa-regular fa-floppy-disk" aria-hidden="true"></i> Simpan</button>
                 </div>
             </form>
         </dialog>
@@ -777,6 +807,41 @@
             if (event.target === dailyTodoDialog) dailyTodoDialog.close();
         });
         if (dailyTodoDialog.hasAttribute('data-reopen')) openDailyTodoDialog();
+    }
+
+    const editTodoDialog = document.querySelector('[data-edit-daily-todo-dialog]');
+    const editTodoForm = editTodoDialog?.querySelector('[data-edit-daily-todo-form]');
+    if (editTodoDialog instanceof HTMLDialogElement && editTodoForm instanceof HTMLFormElement) {
+        const titleInput = editTodoForm.querySelector('[name="title"]');
+        const repeatInput = editTodoForm.querySelector('[name="recurring_type"]');
+        const idInput = editTodoForm.querySelector('[name="_todo_id"]');
+        const dateInput = editTodoForm.querySelector('[name="date"]');
+
+        document.querySelectorAll('[data-edit-daily-todo]').forEach(button => {
+            button.addEventListener('click', () => {
+                if (!(titleInput instanceof HTMLInputElement) || !(repeatInput instanceof HTMLSelectElement) || !(idInput instanceof HTMLInputElement) || !(dateInput instanceof HTMLInputElement)) return;
+                idInput.value = button.dataset.todoId || '';
+                dateInput.value = button.dataset.todoDate || '';
+                titleInput.value = button.dataset.todoTitle || '';
+                repeatInput.value = button.dataset.recurringType || 'none';
+                editTodoForm.action = button.dataset.updateUrl || editTodoForm.action;
+                if (!editTodoDialog.open) editTodoDialog.showModal();
+                titleInput.focus();
+                titleInput.select();
+            });
+        });
+
+        editTodoDialog.querySelectorAll('[data-close-daily-todo-dialog]').forEach(button => {
+            button.addEventListener('click', () => editTodoDialog.close());
+        });
+        editTodoDialog.addEventListener('click', event => {
+            if (event.target === editTodoDialog) editTodoDialog.close();
+        });
+        if (editTodoDialog.hasAttribute('data-reopen')) {
+            if (idInput instanceof HTMLInputElement) editTodoForm.action = editTodoForm.action.replace(/\/0$/, `/${idInput.value}`);
+            if (!editTodoDialog.open) editTodoDialog.showModal();
+            titleInput?.focus();
+        }
     }
 
     document.querySelectorAll('.task-form').forEach(form => {
