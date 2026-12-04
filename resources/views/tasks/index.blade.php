@@ -25,7 +25,7 @@
             id="daily-todos-tab"
             class="tasks-view-tab"
             data-view="todos"
-            href="{{ route('tasks.index', ['view' => 'todos', 'todo_date' => $todoDate]) }}"
+            href="{{ route('tasks.index', ['view' => 'todos', 'todo_date' => $todoDate, 'todo_week' => $selectedWeekStart->toDateString()]) }}"
             role="tab"
             aria-controls="daily-todos-panel"
             aria-selected="{{ $activeView === 'todos' ? 'true' : 'false' }}"
@@ -62,70 +62,66 @@
         <div class="daily-todos-integrated-heading">
             <div>
                 <p class="daily-todos-eyebrow">DAFTAR HARIAN</p>
-                <h2 id="dailyPlanTitle">{{ \Illuminate\Support\Carbon::parse($todoDate)->translatedFormat('l, d F Y') }}</h2>
-                <p>Pilih hari dalam minggu ini untuk melihat daftar to-do.</p>
+                <h2 id="dailyPlanTitle">Kalender to-do</h2>
+                <p>Pilih minggu untuk melihat seluruh to-do selama tujuh hari.</p>
             </div>
         </div>
 
-        <nav class="daily-todos-week" aria-label="Pilih hari pada minggu ini">
-            @foreach ($weekDates as $weekDate)
-                @php($weekDateString = $weekDate->toDateString())
-                <a
-                    class="daily-todos-week-day"
-                    href="{{ route('tasks.index', ['view' => 'todos', 'todo_date' => $weekDateString]) }}"
-                    aria-label="{{ $weekDate->translatedFormat('l, d F Y') }}"
-                    @if ($todoDate === $weekDateString) aria-current="date" @endif
-                >
-                    <span>{{ $weekDate->translatedFormat('D') }}</span>
+        <nav class="daily-todos-calendar" aria-label="Pilih minggu">
+            @foreach ($calendarWeeks as $calendarWeek)
+                @php($calendarWeekStart = $calendarWeek['start'])
+                @php($calendarWeekEnd = $calendarWeekStart->copy()->addDays(6))
+                @php($calendarWeekDates = $calendarWeek['dates']->map(fn ($date) => $date->toDateString()))
+                @php($calendarWeekCount = $todosByDate->only($calendarWeekDates->all())->flatten(1)->count())
+                <a class="daily-todos-calendar-row" href="{{ route('tasks.index', ['view' => 'todos', 'todo_week' => $calendarWeekStart->toDateString()]) }}" @if ($selectedWeekStart->isSameDay($calendarWeekStart)) aria-current="true" @endif>
+                    <span class="daily-todos-calendar-icon"><i class="fa-regular fa-calendar" aria-hidden="true"></i></span>
+                    <span class="daily-todos-calendar-label"><strong>Minggu {{ $loop->iteration }}</strong><small>{{ $calendarWeekStart->translatedFormat('d M') }} – {{ $calendarWeekEnd->translatedFormat('d M Y') }}</small></span>
+                    <span class="daily-todos-calendar-days" aria-hidden="true">
+                        @foreach ($calendarWeek['dates'] as $calendarDate)
+                            <span @class(['is-today' => $calendarDate->isToday()])>{{ $calendarDate->translatedFormat('d') }}</span>
+                        @endforeach
+                    </span>
+                    <span class="daily-todos-calendar-count">{{ $calendarWeekCount }} to-do</span>
+                    <i class="fa-solid fa-chevron-right daily-todos-calendar-chevron" aria-hidden="true"></i>
                 </a>
             @endforeach
         </nav>
+
+        <div class="daily-todos-expanded-week">
+            <div class="daily-todos-expanded-heading">
+                <div><p class="daily-todos-eyebrow">MINGGU TERPILIH</p><h3>{{ $selectedWeekStart->translatedFormat('d M') }} – {{ $selectedWeekStart->copy()->addDays(6)->translatedFormat('d M Y') }}</h3></div>
+                <span>{{ $dailyTodos->count() }} to-do</span>
+            </div>
+            <div class="daily-todos-day-grid">
+                @foreach ($weekDates as $weekDate)
+                    @php($weekDateString = $weekDate->toDateString())
+                    @php($dateTodos = $todosByDate->get($weekDateString, collect()))
+                    <section class="daily-todos-day-card" @if ($weekDate->isToday()) aria-current="date" @endif>
+                        <h4><span>{{ $weekDate->translatedFormat('l') }}</span><strong>{{ $weekDate->translatedFormat('d M') }}</strong></h4>
+                        @if ($dateTodos->isEmpty())
+                            <p class="daily-todos-day-empty">Belum ada to-do</p>
+                        @else
+                            <ul class="daily-todos-list">
+                                @foreach ($dateTodos as $todo)
+                                    <li @class(['daily-todos-item', 'is-completed' => $todo->is_completed])>
+                                        <form method="post" action="{{ route('daily-todos.toggle', $todo->id) }}">@csrf @method('patch')<input type="hidden" name="date" value="{{ $weekDateString }}"><button class="daily-todos-check" type="submit" aria-label="{{ $todo->is_completed ? 'Tandai belum selesai' : 'Tandai selesai' }}: {{ $todo->title }}"><i class="fa-solid fa-check" aria-hidden="true"></i></button></form>
+                                        <span class="daily-todos-item-title">{{ $todo->title }}</span>
+                                        @if (($todo->recurring_type ?? 'none') !== 'none')<span class="daily-todos-item-type"><i class="fa-solid fa-repeat" aria-hidden="true"></i> {{ ['daily' => 'Harian', 'weekly' => 'Mingguan', 'monthly' => 'Bulanan', 'yearly' => 'Tahunan'][$todo->recurring_type] ?? '' }}</span>@endif
+                                        <form method="post" action="{{ route('daily-todos.destroy', $todo->id) }}">@csrf @method('delete')<input type="hidden" name="date" value="{{ $weekDateString }}"><button class="daily-todos-delete" type="submit" aria-label="Hapus to-do: {{ $todo->title }}"><i class="fa-regular fa-trash-can" aria-hidden="true"></i></button></form>
+                                    </li>
+                                @endforeach
+                            </ul>
+                        @endif
+                    </section>
+                @endforeach
+            </div>
+        </div>
 
         <div class="daily-todos-date-loading" data-daily-todo-date-loading role="status" aria-live="polite" hidden>
             <span class="daily-todos-date-loading-spinner" aria-hidden="true"></span>
             <span>Memuat to-do...</span>
         </div>
 
-        @if ($dailyTodos->isEmpty())
-            <div class="daily-todos-empty">
-                <span aria-hidden="true"><i class="fa-regular fa-circle-check"></i></span>
-                <h2>Belum ada to-do</h2>
-                <p>Tambahkan satu hal kecil untuk memulai harimu.</p>
-            </div>
-        @else
-            <ul class="daily-todos-list">
-                @foreach ($dailyTodos as $todo)
-                    <li @class(['daily-todos-item', 'is-completed' => $todo->is_completed])>
-                        <form method="post" action="{{ route('daily-todos.toggle', $todo->id) }}">
-                            @csrf
-                            @method('patch')
-                            <input type="hidden" name="date" value="{{ $todoDate }}">
-                            <button
-                                class="daily-todos-check"
-                                type="submit"
-                                aria-label="{{ $todo->is_completed ? 'Tandai belum selesai' : 'Tandai selesai' }}: {{ $todo->title }}"
-                            >
-                                <i class="fa-solid fa-check" aria-hidden="true"></i>
-                            </button>
-                        </form>
-                        <span class="daily-todos-item-type">To-do</span>
-                        <span class="daily-todos-item-title">{{ $todo->title }}</span>
-                        @if (($todo->recurring_type ?? 'none') !== 'none')
-                            <span class="daily-todos-item-type"><i class="fa-solid fa-repeat" aria-hidden="true"></i> {{ ['daily' => 'Harian', 'weekly' => 'Mingguan', 'monthly' => 'Bulanan', 'yearly' => 'Tahunan'][$todo->recurring_type] ?? '' }}</span>
-                        @endif
-                        <form method="post" action="{{ route('daily-todos.destroy', $todo->id) }}">
-                            @csrf
-                            @method('delete')
-                            <input type="hidden" name="date" value="{{ $todoDate }}">
-                            <button class="daily-todos-delete" type="submit" aria-label="Hapus to-do: {{ $todo->title }}">
-                                <i class="fa-regular fa-trash-can" aria-hidden="true"></i>
-                            </button>
-                        </form>
-                    </li>
-                @endforeach
-
-            </ul>
-        @endif
         <dialog
             class="daily-todos-dialog"
             data-daily-todo-dialog

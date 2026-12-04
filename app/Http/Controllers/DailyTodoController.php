@@ -21,6 +21,7 @@ class DailyTodoController extends Controller
         return redirect()->route('tasks.index', [
             'view' => 'todos',
             'todo_date' => $todoDate,
+            'todo_week' => Carbon::parse($todoDate)->startOfWeek(Carbon::MONDAY)->toDateString(),
         ]);
     }
 
@@ -47,6 +48,7 @@ class DailyTodoController extends Controller
         return redirect()->route('tasks.index', [
             'view' => 'todos',
             'todo_date' => $todoDate,
+            'todo_week' => Carbon::parse($todoDate)->startOfWeek(Carbon::MONDAY)->toDateString(),
         ])
             ->with('status', 'To-do berhasil ditambahkan.');
     }
@@ -74,6 +76,7 @@ class DailyTodoController extends Controller
         return redirect()->route('tasks.index', [
             'view' => 'todos',
             'todo_date' => $data['date'],
+            'todo_week' => Carbon::parse($data['date'])->startOfWeek(Carbon::MONDAY)->toDateString(),
         ]);
     }
 
@@ -97,6 +100,7 @@ class DailyTodoController extends Controller
         return redirect()->route('tasks.index', [
             'view' => 'todos',
             'todo_date' => $data['date'],
+            'todo_week' => Carbon::parse($data['date'])->startOfWeek(Carbon::MONDAY)->toDateString(),
         ])
             ->with('status', 'To-do berhasil dihapus.');
     }
@@ -110,7 +114,7 @@ class DailyTodoController extends Controller
 
         return array_map(
             static fn (int $offset): string => $weekStart->copy()->addDays($offset)->toDateString(),
-            range(0, 6),
+            range(0, 27),
         );
     }
 

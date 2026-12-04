@@ -30,24 +30,42 @@ class TaskController extends Controller
         $activeView = $request->query('view') === 'todos' ? 'todos' : 'tasks';
         $today = today();
         $weekStart = $today->copy()->startOfWeek(Carbon::MONDAY);
-        $weekDates = collect(range(0, 6))
-            ->map(fn (int $offset): Carbon => $weekStart->copy()->addDays($offset));
+        $calendarWeeks = collect(range(0, 3))->map(function (int $weekOffset) use ($weekStart): array {
+            $start = $weekStart->copy()->addWeeks($weekOffset);
+            return [
+                'start' => $start,
+                'dates' => collect(range(0, 6))->map(fn (int $dayOffset): Carbon => $start->copy()->addDays($dayOffset)),
+            ];
+        });
+        $requestedWeek = $request->query('todo_week');
+        $selectedWeek = $calendarWeeks->first(
+            fn (array $week): bool => $week['start']->toDateString() === $requestedWeek
+        );
+        $selectedWeekStart = $selectedWeek['start'] ?? $weekStart;
+        $weekDates = collect(range(0, 6))->map(fn (int $offset): Carbon => $selectedWeekStart->copy()->addDays($offset));
         $weekDateStrings = $weekDates->map(fn (Carbon $date): string => $date->toDateString());
+        $defaultTodoDate = $selectedWeekStart->isSameWeek($today, Carbon::MONDAY) ? $today->toDateString() : $selectedWeekStart->toDateString();
         $todoDateInput = $request->validate([
             'todo_date' => ['sometimes', 'date_format:Y-m-d'],
-        ])['todo_date'] ?? $today->toDateString();
+        ])['todo_date'] ?? $defaultTodoDate;
         $todoDate = $weekDateStrings->contains($todoDateInput)
             ? $todoDateInput
-            : $today->toDateString();
+            : $selectedWeekStart->toDateString();
 
-        DailyTodoController::materializeRecurring($userId, $todoDate);
-
-        $dailyTodos = DB::table('daily_todos')
+        foreach ($calendarWeeks as $calendarWeek) {
+            foreach ($calendarWeek['dates'] as $calendarDate) {
+                DailyTodoController::materializeRecurring($userId, $calendarDate->toDateString());
+            }
+        }
+        $calendarDateStrings = $calendarWeeks->flatMap(fn (array $week) => $week['dates']->map(fn (Carbon $date) => $date->toDateString()));
+        $todosByDate = DB::table('daily_todos')
             ->where('user_id', $userId)
-            ->where('todo_date', $todoDate)
+            ->whereBetween('todo_date', [$calendarDateStrings->first(), $calendarDateStrings->last()])
             ->where('is_deleted', false)
             ->orderBy('id')
-            ->get();
+            ->get()
+            ->groupBy('todo_date');
+        $dailyTodos = $todosByDate->only($weekDateStrings->all())->flatten(1);
         $knownCategories = DB::table('tugas')
             ->where('user_id', $userId)
             ->whereNull('parent_id')
@@ -116,6 +134,9 @@ class TaskController extends Controller
             'dailyTodos' => $dailyTodos,
             'todoDate' => $todoDate,
             'weekDates' => $weekDates,
+            'calendarWeeks' => $calendarWeeks,
+            'selectedWeekStart' => $selectedWeekStart,
+            'todosByDate' => $todosByDate,
             'activeView' => $activeView,
             'search' => $search,
             'category' => $category,
