@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Carbon;
 use RuntimeException;
 use Throwable;
 
@@ -75,6 +76,86 @@ class DueTaskPushSender
 
         if ($failed > 0) {
             throw new RuntimeException("Failed to send {$failed} task push notification(s).");
+        }
+
+        return compact('sent', 'skipped', 'failed');
+    }
+
+    /**
+     * @return array{sent: int, skipped: int, failed: int}
+     */
+    public function sendTodayTodos(): array
+    {
+        if (now()->format('H:i') < '08:00') {
+            return ['sent' => 0, 'skipped' => 0, 'failed' => 0];
+        }
+
+        $todayDate = today()->toDateString();
+        $userIds = DB::table('push_subscriptions')->distinct()->pluck('user_id');
+        foreach ($userIds as $userId) {
+            \App\Http\Controllers\DailyTodoController::materializeRecurring($userId, $todayDate);
+        }
+
+        $todos = DB::table('daily_todos')
+            ->whereIn('user_id', $userIds)
+            ->whereDate('todo_date', $todayDate)
+            ->where('is_completed', false)
+            ->where('is_deleted', false)
+            ->orderBy('id')
+            ->get(['id', 'user_id', 'title', 'todo_date']);
+        $sent = 0;
+        $skipped = 0;
+        $failed = 0;
+
+        foreach ($todos as $todo) {
+            $subscriptions = DB::table('push_subscriptions')
+                ->where('user_id', $todo->user_id)
+                ->get(['id', 'token']);
+
+            foreach ($subscriptions as $subscription) {
+                $alreadyDelivered = DB::table('daily_todo_push_deliveries')
+                    ->where('push_subscription_id', $subscription->id)
+                    ->where('daily_todo_id', $todo->id)
+                    ->where('todo_date', $todayDate)
+                    ->exists();
+                if ($alreadyDelivered) {
+                    $skipped++;
+                    continue;
+                }
+
+                try {
+                    $url = route('tasks.index', [
+                        'view' => 'todos',
+                        'todo_date' => $todayDate,
+                        'todo_week' => Carbon::parse($todayDate)->startOfWeek(Carbon::MONDAY)->toDateString(),
+                    ], absolute: false).'#todo-item-'.$todo->id;
+                    $delivered = $this->messaging->send(
+                        $subscription->token,
+                        'To-do hari ini',
+                        $todo->title.' perlu diselesaikan hari ini.',
+                        $url
+                    );
+                    if (!$delivered) {
+                        $skipped++;
+                        continue;
+                    }
+
+                    DB::table('daily_todo_push_deliveries')->insert([
+                        'push_subscription_id' => $subscription->id,
+                        'daily_todo_id' => $todo->id,
+                        'todo_date' => $todayDate,
+                        'sent_at' => now(),
+                    ]);
+                    $sent++;
+                } catch (Throwable $error) {
+                    report($error);
+                    $failed++;
+                }
+            }
+        }
+
+        if ($failed > 0) {
+            throw new RuntimeException("Failed to send {$failed} daily to-do push notification(s).");
         }
 
         return compact('sent', 'skipped', 'failed');

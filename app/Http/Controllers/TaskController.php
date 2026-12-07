@@ -673,6 +673,8 @@ class TaskController extends Controller
     public function notificationCount(Request $request)
     {
         $userId = $request->attributes->get('currentUser')->id;
+        $todayDate = today()->toDateString();
+        DailyTodoController::materializeRecurring($userId, $todayDate);
         $mainTasks = DB::table('tugas')
             ->select('id as task_id')
             ->where('user_id', $userId)
@@ -687,14 +689,43 @@ class TaskController extends Controller
             ->union($mainTasks);
         $count = DB::query()->fromSub($unfinishedParents, 'notifications')->count();
         $taskIds = DB::query()->fromSub($unfinishedParents, 'notifications')->select('task_id');
-        $notifications = DB::table('tugas')
+        $taskNotifications = DB::table('tugas')
             ->select('id', 'nama_tugas', 'deadline')
             ->where('user_id', $userId)
             ->whereIn('id', $taskIds)
             ->orderBy('deadline')
             ->orderBy('id')
-            ->limit(6)
-            ->get();
+            ->get()
+            ->map(fn ($task): array => [
+                'type' => 'task',
+                'id' => $task->id,
+                'title' => $task->nama_tugas,
+                'date' => $task->deadline,
+                'url' => route('tasks.index', absolute: false).'#task-'.$task->id,
+            ]);
+        $todoNotifications = DB::table('daily_todos')
+            ->where('user_id', $userId)
+            ->whereDate('todo_date', $todayDate)
+            ->where('is_completed', false)
+            ->where('is_deleted', false)
+            ->orderBy('id')
+            ->get(['id', 'title', 'todo_date'])
+            ->map(fn ($todo): array => [
+                'type' => 'todo',
+                'id' => $todo->id,
+                'title' => $todo->title,
+                'date' => $todo->todo_date,
+                'url' => route('tasks.index', [
+                    'view' => 'todos',
+                    'todo_date' => $todayDate,
+                    'todo_week' => Carbon::parse($todayDate)->startOfWeek(Carbon::MONDAY)->toDateString(),
+                ], absolute: false).'#todo-item-'.$todo->id,
+            ]);
+        $count += $todoNotifications->count();
+        $notifications = $taskNotifications->concat($todoNotifications)
+            ->sortBy('date')
+            ->take(6)
+            ->values();
 
         return response()->json([
             'count' => $count,

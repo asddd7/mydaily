@@ -56,31 +56,31 @@
             }
             const count = Number(data.count) || 0;
             badge.textContent = count ? String(count > 99 ? '99+' : count) : '';
-            notificationToggle.setAttribute('aria-label', count ? `Tugas belum selesai: ${count}` : 'Tidak ada tugas belum selesai');
-            notificationSummary.textContent = count ? `${count} tugas` : 'Semua tugas selesai';
+            notificationToggle.setAttribute('aria-label', count ? `Tugas dan to-do belum selesai: ${count}` : 'Tidak ada tugas atau to-do belum selesai');
+            notificationSummary.textContent = count ? `${count} item` : 'Semua tugas dan to-do selesai';
             notificationList.replaceChildren();
 
             if (!data.notifications.length) {
                 const emptyMessage = document.createElement('p');
                 emptyMessage.className = 'app-notification-empty';
-                emptyMessage.textContent = 'Tidak ada tugas yang belum selesai.';
+                emptyMessage.textContent = 'Tidak ada tugas atau to-do yang belum selesai.';
                 notificationList.append(emptyMessage);
                 return;
             }
 
-            data.notifications.forEach(task => {
+            data.notifications.forEach(notification => {
                 const link = document.createElement('a');
                 link.className = 'app-notification-item';
-                link.href = `${@json(route('tasks.index'))}#task-${encodeURIComponent(task.id)}`;
+                link.href = notification.url;
 
                 const name = document.createElement('span');
                 name.className = 'app-notification-item-name';
-                name.textContent = task.nama_tugas;
+                name.textContent = notification.title;
 
                 const deadline = document.createElement('time');
                 deadline.className = 'app-notification-item-deadline';
-                deadline.dateTime = task.deadline;
-                deadline.textContent = task.deadline;
+                deadline.dateTime = notification.date || '';
+                deadline.textContent = notification.type === 'todo' ? 'To-do hari ini' : (notification.date || 'Tanpa tanggal');
 
                 link.append(name, deadline);
                 notificationList.append(link);

@@ -19,18 +19,20 @@ class PushNotificationCronController extends Controller
         try {
             $dueTasks = $sender->sendTodayDueTasks();
             $scheduledReminders = $sender->sendScheduledReminders();
+            $dailyTodos = $sender->sendTodayTodos();
 
             return response()->json([
-                'sent' => $dueTasks['sent'] + $scheduledReminders['sent'],
-                'skipped' => $dueTasks['skipped'] + $scheduledReminders['skipped'],
-                'failed' => $dueTasks['failed'] + $scheduledReminders['failed'],
+                'sent' => $dueTasks['sent'] + $scheduledReminders['sent'] + $dailyTodos['sent'],
+                'skipped' => $dueTasks['skipped'] + $scheduledReminders['skipped'] + $dailyTodos['skipped'],
+                'failed' => $dueTasks['failed'] + $scheduledReminders['failed'] + $dailyTodos['failed'],
                 'due_tasks' => $dueTasks,
                 'scheduled_reminders' => $scheduledReminders,
+                'daily_todos' => $dailyTodos,
             ]);
         } catch (Throwable $error) {
             report($error);
 
-            throw new RuntimeException('Unable to send due-task push notifications.', 0, $error);
+            throw new RuntimeException('Unable to send scheduled task and to-do push notifications.', 0, $error);
         }
     }
 }

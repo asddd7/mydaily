@@ -6,13 +6,13 @@
         <span id="floatingClock" aria-live="off"></span>
     </a>
     <div class="app-notification">
-        <button type="button" id="notificationToggle" class="app-topbar-notifications" aria-label="Buka notifikasi tugas" aria-expanded="false" aria-controls="notificationDropdown">
+        <button type="button" id="notificationToggle" class="app-topbar-notifications" aria-label="Buka notifikasi tugas dan to-do" aria-expanded="false" aria-controls="notificationDropdown">
             <i class="fa-solid fa-bell" aria-hidden="true"></i>
             <span id="notificationCount" aria-live="polite"></span>
         </button>
         <section id="notificationDropdown" class="app-notification-dropdown" aria-labelledby="notificationDropdownTitle" hidden>
             <div class="app-notification-heading">
-                <h2 id="notificationDropdownTitle">Tugas belum selesai</h2>
+                <h2 id="notificationDropdownTitle">Tugas &amp; to-do belum selesai</h2>
                 <span id="notificationSummary" aria-live="polite"></span>
             </div>
             <div id="notificationList" class="app-notification-list" aria-live="polite">
@@ -36,7 +36,7 @@
                     'csrfToken' => csrf_token(),
                 ], JSON_THROW_ON_ERROR | JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) !!}</script>
             </div>
-            <a class="app-notification-all" href="{{ route('tasks.index') }}">Lihat semua tugas</a>
+            <a class="app-notification-all" href="{{ route('tasks.index', ['view' => 'todos']) }}">Buka daftar tugas &amp; to-do</a>
         </section>
     </div>
     <button type="button" id="installAppButton" class="app-install-btn" aria-label="Install MyDaily">

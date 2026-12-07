@@ -107,7 +107,7 @@
                         @else
                             <ul class="daily-todos-list">
                                 @foreach ($dateTodos as $todo)
-                                    <li @class(['daily-todos-item', 'is-completed' => $todo->is_completed])>
+                                    <li id="todo-item-{{ $todo->id }}" @class(['daily-todos-item', 'is-completed' => $todo->is_completed])>
                                         <form method="post" action="{{ route('daily-todos.toggle', $todo->id) }}">@csrf @method('patch')<input type="hidden" name="date" value="{{ $weekDateString }}"><button class="daily-todos-check" type="submit" aria-label="{{ $todo->is_completed ? 'Tandai belum selesai' : 'Tandai selesai' }}: {{ $todo->title }}"><i class="fa-solid fa-check" aria-hidden="true"></i></button></form>
                                         <span class="daily-todos-item-title">{{ $todo->title }}</span>
                                         @if (($todo->series_recurring_type ?? 'none') !== 'none')<span class="daily-todos-item-type"><i class="fa-solid fa-repeat" aria-hidden="true"></i> {{ $todo->series_recurring_type === 'weekly_custom' ? $todo->series_recurring_days_label : (['daily' => 'Harian', 'weekly' => 'Mingguan', 'monthly' => 'Bulanan', 'yearly' => 'Tahunan'][$todo->series_recurring_type] ?? '') }}</span>@endif
