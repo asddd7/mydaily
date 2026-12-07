@@ -31,7 +31,9 @@ class DailyTodoController extends Controller
             'weekday_date' => ['required', 'date_format:Y-m-d', Rule::in($this->currentWeekDateStrings())],
             'date' => ['nullable', 'date_format:Y-m-d', Rule::in($this->currentWeekDateStrings())],
             'title' => ['required', 'string', 'max:255'],
-            'recurring_type' => ['required', Rule::in(['none', 'daily', 'weekly', 'monthly', 'yearly'])],
+            'recurring_type' => ['required', Rule::in(['none', 'daily', 'weekly_custom', 'weekly', 'monthly', 'yearly'])],
+            'recurring_days' => ['required_if:recurring_type,weekly_custom', 'array', 'min:1', 'max:7'],
+            'recurring_days.*' => ['required', 'integer', Rule::in([0, 1, 2, 3, 4, 5, 6])],
         ]);
         $todoDate = $data['date'] ?? $data['weekday_date'];
 
@@ -40,6 +42,9 @@ class DailyTodoController extends Controller
             'todo_date' => $todoDate,
             'title' => $data['title'],
             'recurring_type' => $data['recurring_type'],
+            'recurring_days' => $data['recurring_type'] === 'weekly_custom'
+                ? implode(',', array_unique($data['recurring_days']))
+                : null,
             'is_completed' => false,
             'created_at' => now(),
             'updated_at' => now(),
@@ -86,7 +91,9 @@ class DailyTodoController extends Controller
         $data = $request->validate([
             'date' => ['required', 'date_format:Y-m-d', Rule::in($this->currentWeekDateStrings())],
             'title' => ['required', 'string', 'max:255'],
-            'recurring_type' => ['required', Rule::in(['none', 'daily', 'weekly', 'monthly', 'yearly'])],
+            'recurring_type' => ['required', Rule::in(['none', 'daily', 'weekly_custom', 'weekly', 'monthly', 'yearly'])],
+            'recurring_days' => ['required_if:recurring_type,weekly_custom', 'array', 'min:1', 'max:7'],
+            'recurring_days.*' => ['required', 'integer', Rule::in([0, 1, 2, 3, 4, 5, 6])],
         ]);
 
         $todo = DB::table('daily_todos')->where('id', $item)->where('user_id', $userId)->first();
@@ -105,6 +112,9 @@ class DailyTodoController extends Controller
                 DB::table('daily_todos')->where('id', $sourceId)->where('user_id', $userId)->update([
                     'title' => $data['title'],
                     'recurring_type' => $data['recurring_type'],
+                    'recurring_days' => $data['recurring_type'] === 'weekly_custom'
+                        ? implode(',', array_unique($data['recurring_days']))
+                        : null,
                     'updated_at' => now(),
                 ]);
                 DB::table('daily_todos')->where('recurring_source_id', $sourceId)->where('user_id', $userId)->update([
@@ -115,6 +125,9 @@ class DailyTodoController extends Controller
                 DB::table('daily_todos')->where('id', $todo->id)->where('user_id', $userId)->update([
                     'title' => $data['title'],
                     'recurring_type' => $data['recurring_type'],
+                    'recurring_days' => $data['recurring_type'] === 'weekly_custom'
+                        ? implode(',', array_unique($data['recurring_days']))
+                        : null,
                     'updated_at' => now(),
                 ]);
             }
@@ -180,6 +193,7 @@ class DailyTodoController extends Controller
             $matches = match ($source->recurring_type) {
                 'daily' => true,
                 'weekly' => $start->dayOfWeek === $target->dayOfWeek,
+                'weekly_custom' => in_array((string) $target->dayOfWeek, explode(',', (string) $source->recurring_days), true),
                 'monthly' => min($start->day, $target->copy()->endOfMonth()->day) === $target->day,
                 'yearly' => $start->month === $target->month
                     && min($start->day, $target->copy()->endOfMonth()->day) === $target->day,

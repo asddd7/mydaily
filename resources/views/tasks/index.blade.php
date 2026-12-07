@@ -110,8 +110,8 @@
                                     <li @class(['daily-todos-item', 'is-completed' => $todo->is_completed])>
                                         <form method="post" action="{{ route('daily-todos.toggle', $todo->id) }}">@csrf @method('patch')<input type="hidden" name="date" value="{{ $weekDateString }}"><button class="daily-todos-check" type="submit" aria-label="{{ $todo->is_completed ? 'Tandai belum selesai' : 'Tandai selesai' }}: {{ $todo->title }}"><i class="fa-solid fa-check" aria-hidden="true"></i></button></form>
                                         <span class="daily-todos-item-title">{{ $todo->title }}</span>
-                                        @if (($todo->series_recurring_type ?? 'none') !== 'none')<span class="daily-todos-item-type"><i class="fa-solid fa-repeat" aria-hidden="true"></i> {{ ['daily' => 'Harian', 'weekly' => 'Mingguan', 'monthly' => 'Bulanan', 'yearly' => 'Tahunan'][$todo->series_recurring_type] ?? '' }}</span>@endif
-                                        <button class="daily-todos-edit" type="button" data-edit-daily-todo data-todo-id="{{ $todo->id }}" data-todo-title="{{ $todo->title }}" data-recurring-type="{{ $todo->series_recurring_type ?? 'none' }}" data-todo-date="{{ $weekDateString }}" data-update-url="{{ route('daily-todos.update', $todo->id) }}" aria-label="Edit to-do: {{ $todo->title }}"><i class="fa-regular fa-pen-to-square" aria-hidden="true"></i></button>
+                                        @if (($todo->series_recurring_type ?? 'none') !== 'none')<span class="daily-todos-item-type"><i class="fa-solid fa-repeat" aria-hidden="true"></i> {{ $todo->series_recurring_type === 'weekly_custom' ? $todo->series_recurring_days_label : (['daily' => 'Harian', 'weekly' => 'Mingguan', 'monthly' => 'Bulanan', 'yearly' => 'Tahunan'][$todo->series_recurring_type] ?? '') }}</span>@endif
+                                        <button class="daily-todos-edit" type="button" data-edit-daily-todo data-todo-id="{{ $todo->id }}" data-todo-title="{{ $todo->title }}" data-recurring-type="{{ $todo->series_recurring_type ?? 'none' }}" data-recurring-days="{{ $todo->series_recurring_days ?? '' }}" data-todo-date="{{ $weekDateString }}" data-update-url="{{ route('daily-todos.update', $todo->id) }}" aria-label="Edit to-do: {{ $todo->title }}"><i class="fa-regular fa-pen-to-square" aria-hidden="true"></i></button>
                                         <form method="post" action="{{ route('daily-todos.destroy', $todo->id) }}">@csrf @method('delete')<input type="hidden" name="date" value="{{ $weekDateString }}"><button class="daily-todos-delete" type="submit" aria-label="Hapus to-do: {{ $todo->title }}"><i class="fa-regular fa-trash-can" aria-hidden="true"></i></button></form>
                                     </li>
                                 @endforeach
@@ -182,10 +182,19 @@
                 <select id="dailyTodoRecurrence" name="recurring_type" required>
                     <option value="none" @selected(old('recurring_type', 'none') === 'none')>Tidak berulang</option>
                     <option value="daily" @selected(old('recurring_type') === 'daily')>Setiap hari</option>
+                    <option value="weekly_custom" @selected(old('recurring_type') === 'weekly_custom')>Setiap hari*</option>
                     <option value="weekly" @selected(old('recurring_type') === 'weekly')>Setiap minggu</option>
                     <option value="monthly" @selected(old('recurring_type') === 'monthly')>Setiap bulan</option>
                     <option value="yearly" @selected(old('recurring_type') === 'yearly')>Setiap tahun</option>
                 </select>
+                @php($oldRecurringDays = old('recurring_days', []))
+                @php($oldRecurringDays = is_array($oldRecurringDays) ? array_map('strval', $oldRecurringDays) : [])
+                <fieldset class="daily-todos-repeat-days" data-repeat-days @if (old('recurring_type', 'none') !== 'weekly_custom') hidden @endif>
+                    <legend>Pilih hari yang diinginkan</legend>
+                    @foreach ([['1', 'Senin'], ['2', 'Selasa'], ['3', 'Rabu'], ['4', 'Kamis'], ['5', 'Jumat'], ['6', 'Sabtu'], ['0', 'Minggu']] as [$dayValue, $dayLabel])
+                        <label><input type="checkbox" name="recurring_days[]" value="{{ $dayValue }}" @checked(in_array($dayValue, $oldRecurringDays, true))>{{ $dayLabel }}</label>
+                    @endforeach
+                </fieldset>
                 <div class="daily-todos-dialog-actions">
                     <button class="daily-todos-cancel" type="button" data-close-daily-todo-dialog>Batal</button>
                     <button class="daily-todos-submit" type="submit">
@@ -213,10 +222,19 @@
                 <select id="editDailyTodoRecurrence" name="recurring_type" required>
                     <option value="none" @selected(old('recurring_type', 'none') === 'none')>Tidak berulang</option>
                     <option value="daily" @selected(old('recurring_type') === 'daily')>Setiap hari</option>
+                    <option value="weekly_custom" @selected(old('recurring_type') === 'weekly_custom')>Setiap hari*</option>
                     <option value="weekly" @selected(old('recurring_type') === 'weekly')>Setiap minggu</option>
                     <option value="monthly" @selected(old('recurring_type') === 'monthly')>Setiap bulan</option>
                     <option value="yearly" @selected(old('recurring_type') === 'yearly')>Setiap tahun</option>
                 </select>
+                @php($oldEditRecurringDays = old('recurring_days', []))
+                @php($oldEditRecurringDays = is_array($oldEditRecurringDays) ? array_map('strval', $oldEditRecurringDays) : [])
+                <fieldset class="daily-todos-repeat-days" data-repeat-days @if (old('recurring_type', 'none') !== 'weekly_custom') hidden @endif>
+                    <legend>Pilih hari yang diinginkan</legend>
+                    @foreach ([['1', 'Senin'], ['2', 'Selasa'], ['3', 'Rabu'], ['4', 'Kamis'], ['5', 'Jumat'], ['6', 'Sabtu'], ['0', 'Minggu']] as [$dayValue, $dayLabel])
+                        <label><input type="checkbox" name="recurring_days[]" value="{{ $dayValue }}" @checked(in_array($dayValue, $oldEditRecurringDays, true))>{{ $dayLabel }}</label>
+                    @endforeach
+                </fieldset>
                 <small class="daily-todos-edit-hint">Jika to-do berulang, perubahan nama dan jadwal berlaku untuk seluruh rangkaian.</small>
                 <div class="daily-todos-dialog-actions">
                     <button class="daily-todos-cancel" type="button" data-close-daily-todo-dialog>Batal</button>
@@ -793,7 +811,28 @@
     });
 
     const dailyTodoDialog = document.querySelector('[data-daily-todo-dialog]');
+    const setTodoRepeatDays = (form, recurrenceType, selectedDays = null) => {
+        const selector = form.querySelector('[name="recurring_type"]');
+        const dayGroup = form.querySelector('[data-repeat-days]');
+        if (!(selector instanceof HTMLSelectElement) || !(dayGroup instanceof HTMLElement)) return;
+
+        const showDays = recurrenceType === 'weekly_custom';
+        dayGroup.hidden = !showDays;
+        dayGroup.querySelectorAll('input[name="recurring_days[]"]').forEach(input => {
+            if (!(input instanceof HTMLInputElement)) return;
+            input.disabled = !showDays;
+            if (selectedDays !== null) input.checked = selectedDays.includes(input.value);
+        });
+    };
+
     if (dailyTodoDialog instanceof HTMLDialogElement) {
+        const createTodoForm = dailyTodoDialog.querySelector('form');
+        const createRecurrence = createTodoForm?.querySelector('[name="recurring_type"]');
+        if (createTodoForm instanceof HTMLFormElement && createRecurrence instanceof HTMLSelectElement) {
+            createRecurrence.addEventListener('change', () => setTodoRepeatDays(createTodoForm, createRecurrence.value));
+            setTodoRepeatDays(createTodoForm, createRecurrence.value);
+        }
+
         const openDailyTodoDialog = () => {
             if (!dailyTodoDialog.open) dailyTodoDialog.showModal();
             dailyTodoDialog.querySelector('[name="title"]')?.focus();
@@ -816,6 +855,10 @@
         const repeatInput = editTodoForm.querySelector('[name="recurring_type"]');
         const idInput = editTodoForm.querySelector('[name="_todo_id"]');
         const dateInput = editTodoForm.querySelector('[name="date"]');
+        if (repeatInput instanceof HTMLSelectElement) {
+            repeatInput.addEventListener('change', () => setTodoRepeatDays(editTodoForm, repeatInput.value));
+            setTodoRepeatDays(editTodoForm, repeatInput.value);
+        }
 
         document.querySelectorAll('[data-edit-daily-todo]').forEach(button => {
             button.addEventListener('click', () => {
@@ -824,6 +867,7 @@
                 dateInput.value = button.dataset.todoDate || '';
                 titleInput.value = button.dataset.todoTitle || '';
                 repeatInput.value = button.dataset.recurringType || 'none';
+                setTodoRepeatDays(editTodoForm, repeatInput.value, (button.dataset.recurringDays || '').split(',').filter(Boolean));
                 editTodoForm.action = button.dataset.updateUrl || editTodoForm.action;
                 if (!editTodoDialog.open) editTodoDialog.showModal();
                 titleInput.focus();
@@ -839,6 +883,7 @@
         });
         if (editTodoDialog.hasAttribute('data-reopen')) {
             if (idInput instanceof HTMLInputElement) editTodoForm.action = editTodoForm.action.replace(/\/0$/, `/${idInput.value}`);
+            if (repeatInput instanceof HTMLSelectElement) setTodoRepeatDays(editTodoForm, repeatInput.value);
             if (!editTodoDialog.open) editTodoDialog.showModal();
             titleInput?.focus();
         }

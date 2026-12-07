@@ -70,11 +70,19 @@ class TaskController extends Controller
         $recurrenceSources = DB::table('daily_todos')
             ->where('user_id', $userId)
             ->whereIn('id', $visibleTodos->pluck('recurring_source_id')->filter()->unique())
-            ->pluck('recurring_type', 'id');
+            ->get(['id', 'recurring_type', 'recurring_days'])
+            ->keyBy('id');
         foreach ($visibleTodos as $todo) {
-            $todo->series_recurring_type = $todo->recurring_source_id !== null
-                ? ($recurrenceSources[$todo->recurring_source_id] ?? 'none')
-                : ($todo->recurring_type ?? 'none');
+            $series = $todo->recurring_source_id !== null
+                ? ($recurrenceSources[$todo->recurring_source_id] ?? null)
+                : $todo;
+            $todo->series_recurring_type = $series->recurring_type ?? 'none';
+            $todo->series_recurring_days = $series->recurring_days ?? '';
+            $dayNames = ['0' => 'Min', '1' => 'Sen', '2' => 'Sel', '3' => 'Rab', '4' => 'Kam', '5' => 'Jum', '6' => 'Sab'];
+            $todo->series_recurring_days_label = collect(explode(',', (string) $todo->series_recurring_days))
+                ->map(fn (string $day): ?string => $dayNames[$day] ?? null)
+                ->filter()
+                ->implode(', ');
         }
         $dailyTodos = $todosByDate->only($weekDateStrings->all())->flatten(1);
         $knownCategories = DB::table('tugas')

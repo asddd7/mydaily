@@ -789,6 +789,22 @@
 .daily-todos-edit-error { margin: -8px 0 0; color: #78879b; font-size: 12px; line-height: 1.5; }
 .daily-todos-edit-error { margin: 0; color: #b54747; }
 
+.daily-todos-dialog-form .daily-todos-repeat-days {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin: 0;
+    padding: 12px;
+    border: 1px solid var(--daily-todo-line);
+    border-radius: 13px;
+    background: #f8fafc;
+}
+
+.daily-todos-dialog-form .daily-todos-repeat-days[hidden] { display: none; }
+.daily-todos-repeat-days legend { grid-column: 1 / -1; padding: 0 4px; color: #5f6e82; font-size: 12px; font-weight: 700; }
+.daily-todos-repeat-days label { display: flex; align-items: center; gap: 8px; color: #425168; font-size: 13px; }
+.daily-todos-repeat-days input { width: 16px; height: 16px; accent-color: #3276d2; }
+
 .daily-todos-date-hint {
     margin-top: -12px;
     line-height: 1.5;
