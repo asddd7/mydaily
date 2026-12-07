@@ -112,7 +112,11 @@
                                         <span class="daily-todos-item-title">{{ $todo->title }}</span>
                                         @if (($todo->series_recurring_type ?? 'none') !== 'none')<span class="daily-todos-item-type"><i class="fa-solid fa-repeat" aria-hidden="true"></i> {{ $todo->series_recurring_type === 'weekly_custom' ? $todo->series_recurring_days_label : (['daily' => 'Harian', 'weekly' => 'Mingguan', 'monthly' => 'Bulanan', 'yearly' => 'Tahunan'][$todo->series_recurring_type] ?? '') }}</span>@endif
                                         <button class="daily-todos-edit" type="button" data-edit-daily-todo data-todo-id="{{ $todo->id }}" data-todo-title="{{ $todo->title }}" data-recurring-type="{{ $todo->series_recurring_type ?? 'none' }}" data-recurring-days="{{ $todo->series_recurring_days ?? '' }}" data-todo-date="{{ $weekDateString }}" data-update-url="{{ route('daily-todos.update', $todo->id) }}" aria-label="Edit to-do: {{ $todo->title }}"><i class="fa-regular fa-pen-to-square" aria-hidden="true"></i></button>
-                                        <form method="post" action="{{ route('daily-todos.destroy', $todo->id) }}">@csrf @method('delete')<input type="hidden" name="date" value="{{ $weekDateString }}"><button class="daily-todos-delete" type="submit" aria-label="Hapus to-do: {{ $todo->title }}"><i class="fa-regular fa-trash-can" aria-hidden="true"></i></button></form>
+                                        @if (($todo->series_recurring_type ?? 'none') !== 'none')
+                                            <button class="daily-todos-delete" type="button" data-delete-daily-todo data-todo-id="{{ $todo->id }}" data-todo-date="{{ $weekDateString }}" data-delete-url="{{ route('daily-todos.destroy', $todo->id) }}" aria-label="Hapus to-do: {{ $todo->title }}"><i class="fa-regular fa-trash-can" aria-hidden="true"></i></button>
+                                        @else
+                                            <form method="post" action="{{ route('daily-todos.destroy', $todo->id) }}">@csrf @method('delete')<input type="hidden" name="date" value="{{ $weekDateString }}"><button class="daily-todos-delete" type="submit" aria-label="Hapus to-do: {{ $todo->title }}"><i class="fa-regular fa-trash-can" aria-hidden="true"></i></button></form>
+                                        @endif
                                     </li>
                                 @endforeach
                             </ul>
@@ -235,10 +239,35 @@
                         <label><input type="checkbox" name="recurring_days[]" value="{{ $dayValue }}" @checked(in_array($dayValue, $oldEditRecurringDays, true))>{{ $dayLabel }}</label>
                     @endforeach
                 </fieldset>
-                <small class="daily-todos-edit-hint">Jika to-do berulang, perubahan nama dan jadwal berlaku untuk seluruh rangkaian.</small>
+                <fieldset class="daily-todos-series-scope" data-series-scope @if (old('recurring_type', 'none') === 'none') hidden @endif>
+                    <legend>Jangkauan perubahan</legend>
+                    <label><input type="checkbox" name="apply_to_series" value="1" @checked(old('apply_to_series', '1'))> Aplikasikan ke semua list dalam pengulangan</label>
+                    <small>Matikan pilihan ini untuk mengubah satu jadwal saja. Pola pengulangan hanya berubah jika pilihan ini aktif.</small>
+                </fieldset>
+                <small class="daily-todos-edit-hint">Untuk pengulangan, pilih apakah perubahan berlaku satu jadwal atau seluruh rangkaian.</small>
                 <div class="daily-todos-dialog-actions">
                     <button class="daily-todos-cancel" type="button" data-close-daily-todo-dialog>Batal</button>
                     <button class="daily-todos-submit" type="submit"><i class="fa-regular fa-floppy-disk" aria-hidden="true"></i> Simpan</button>
+                </div>
+            </form>
+        </dialog>
+        <dialog class="daily-todos-dialog" data-delete-daily-todo-dialog aria-labelledby="deleteDailyTodoDialogTitle">
+            <form method="post" action="{{ route('daily-todos.destroy', 0) }}" class="daily-todos-dialog-form" data-delete-daily-todo-form>
+                @csrf
+                @method('delete')
+                <input type="hidden" name="date" value="{{ $todoDate }}">
+                <div class="daily-todos-dialog-heading">
+                    <div><p class="daily-todos-eyebrow">HAPUS TO-DO</p><h2 id="deleteDailyTodoDialogTitle">Hapus pengulangan?</h2></div>
+                    <button class="daily-todos-dialog-close" type="button" data-close-daily-todo-dialog aria-label="Tutup dialog"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+                </div>
+                <fieldset class="daily-todos-delete-scope">
+                    <legend>Pilih yang ingin dihapus</legend>
+                    <label><input type="radio" name="delete_scope" value="single" checked> To-do pada hari ini saja</label>
+                    <label><input type="radio" name="delete_scope" value="series"> Semua to-do dalam pengulangan ini</label>
+                </fieldset>
+                <div class="daily-todos-dialog-actions">
+                    <button class="daily-todos-cancel" type="button" data-close-daily-todo-dialog>Batal</button>
+                    <button class="daily-todos-submit" type="submit"><i class="fa-regular fa-trash-can" aria-hidden="true"></i> Hapus</button>
                 </div>
             </form>
         </dialog>
@@ -855,6 +884,8 @@
         const repeatInput = editTodoForm.querySelector('[name="recurring_type"]');
         const idInput = editTodoForm.querySelector('[name="_todo_id"]');
         const dateInput = editTodoForm.querySelector('[name="date"]');
+        const scopeGroup = editTodoForm.querySelector('[data-series-scope]');
+        const scopeCheckbox = editTodoForm.querySelector('[name="apply_to_series"]');
         if (repeatInput instanceof HTMLSelectElement) {
             repeatInput.addEventListener('change', () => setTodoRepeatDays(editTodoForm, repeatInput.value));
             setTodoRepeatDays(editTodoForm, repeatInput.value);
@@ -868,6 +899,8 @@
                 titleInput.value = button.dataset.todoTitle || '';
                 repeatInput.value = button.dataset.recurringType || 'none';
                 setTodoRepeatDays(editTodoForm, repeatInput.value, (button.dataset.recurringDays || '').split(',').filter(Boolean));
+                if (scopeGroup instanceof HTMLElement) scopeGroup.hidden = repeatInput.value === 'none';
+                if (scopeCheckbox instanceof HTMLInputElement) scopeCheckbox.checked = repeatInput.value !== 'none';
                 editTodoForm.action = button.dataset.updateUrl || editTodoForm.action;
                 if (!editTodoDialog.open) editTodoDialog.showModal();
                 titleInput.focus();
@@ -884,9 +917,32 @@
         if (editTodoDialog.hasAttribute('data-reopen')) {
             if (idInput instanceof HTMLInputElement) editTodoForm.action = editTodoForm.action.replace(/\/0$/, `/${idInput.value}`);
             if (repeatInput instanceof HTMLSelectElement) setTodoRepeatDays(editTodoForm, repeatInput.value);
+            if (scopeGroup instanceof HTMLElement && repeatInput instanceof HTMLSelectElement) scopeGroup.hidden = repeatInput.value === 'none';
             if (!editTodoDialog.open) editTodoDialog.showModal();
             titleInput?.focus();
         }
+    }
+
+    const deleteTodoDialog = document.querySelector('[data-delete-daily-todo-dialog]');
+    const deleteTodoForm = deleteTodoDialog?.querySelector('[data-delete-daily-todo-form]');
+    if (deleteTodoDialog instanceof HTMLDialogElement && deleteTodoForm instanceof HTMLFormElement) {
+        const deleteDate = deleteTodoForm.querySelector('[name="date"]');
+        document.querySelectorAll('[data-delete-daily-todo]').forEach(button => {
+            button.addEventListener('click', () => {
+                if (!(deleteDate instanceof HTMLInputElement)) return;
+                deleteTodoForm.action = button.dataset.deleteUrl || deleteTodoForm.action;
+                deleteDate.value = button.dataset.todoDate || '';
+                const singleOption = deleteTodoForm.querySelector('[name="delete_scope"][value="single"]');
+                if (singleOption instanceof HTMLInputElement) singleOption.checked = true;
+                if (!deleteTodoDialog.open) deleteTodoDialog.showModal();
+            });
+        });
+        deleteTodoDialog.querySelectorAll('[data-close-daily-todo-dialog]').forEach(button => {
+            button.addEventListener('click', () => deleteTodoDialog.close());
+        });
+        deleteTodoDialog.addEventListener('click', event => {
+            if (event.target === deleteTodoDialog) deleteTodoDialog.close();
+        });
     }
 
     document.querySelectorAll('.task-form').forEach(form => {

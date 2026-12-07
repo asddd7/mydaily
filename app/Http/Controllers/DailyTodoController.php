@@ -88,6 +88,7 @@ class DailyTodoController extends Controller
     public function update(Request $request, int $item): RedirectResponse
     {
         $userId = $request->attributes->get('currentUser')->id;
+        $applyToSeries = $request->boolean('apply_to_series');
         $data = $request->validate([
             'date' => ['required', 'date_format:Y-m-d', Rule::in($this->currentWeekDateStrings())],
             'title' => ['required', 'string', 'max:255'],
@@ -100,7 +101,7 @@ class DailyTodoController extends Controller
         abort_unless($todo, 404);
         $sourceId = $todo->recurring_source_id ?? $todo->id;
 
-        DB::transaction(function () use ($todo, $sourceId, $userId, $data): void {
+        DB::transaction(function () use ($todo, $sourceId, $userId, $data, $applyToSeries): void {
             $source = DB::table('daily_todos')
                 ->where('id', $sourceId)
                 ->where('user_id', $userId)
@@ -108,7 +109,7 @@ class DailyTodoController extends Controller
                 ->first();
             abort_unless($source, 404);
 
-            if ($source->recurring_type !== 'none' || $todo->recurring_source_id !== null) {
+            if ($source->recurring_type !== 'none' && $applyToSeries) {
                 DB::table('daily_todos')->where('id', $sourceId)->where('user_id', $userId)->update([
                     'title' => $data['title'],
                     'recurring_type' => $data['recurring_type'],
@@ -121,13 +122,34 @@ class DailyTodoController extends Controller
                     'title' => $data['title'],
                     'updated_at' => now(),
                 ]);
+            } elseif ($source->recurring_type !== 'none' && $todo->recurring_source_id === null) {
+                $newSourceId = DB::table('daily_todos')->insertGetId([
+                    'user_id' => $userId,
+                    'todo_date' => $source->todo_date,
+                    'title' => $source->title,
+                    'recurring_type' => $source->recurring_type,
+                    'recurring_days' => $source->recurring_days,
+                    'is_deleted' => true,
+                    'is_completed' => false,
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+                DB::table('daily_todos')->where('recurring_source_id', $sourceId)->where('user_id', $userId)->update([
+                    'recurring_source_id' => $newSourceId,
+                    'updated_at' => now(),
+                ]);
+                DB::table('daily_todos')->where('id', $todo->id)->where('user_id', $userId)->update([
+                    'title' => $data['title'],
+                    'recurring_type' => 'none',
+                    'recurring_days' => null,
+                    'updated_at' => now(),
+                ]);
             } else {
                 DB::table('daily_todos')->where('id', $todo->id)->where('user_id', $userId)->update([
                     'title' => $data['title'],
-                    'recurring_type' => $data['recurring_type'],
-                    'recurring_days' => $data['recurring_type'] === 'weekly_custom'
-                        ? implode(',', array_unique($data['recurring_days']))
-                        : null,
+                    'recurring_type' => $todo->recurring_source_id === null ? $data['recurring_type'] : 'none',
+                    'recurring_days' => $todo->recurring_source_id === null && $data['recurring_type'] === 'weekly_custom'
+                        ? implode(',', array_unique($data['recurring_days'])) : null,
                     'updated_at' => now(),
                 ]);
             }
@@ -144,13 +166,23 @@ class DailyTodoController extends Controller
     {
         $data = $request->validate([
             'date' => ['required', 'date_format:Y-m-d', Rule::in($this->currentWeekDateStrings())],
+            'delete_scope' => ['sometimes', Rule::in(['single', 'series'])],
         ]);
         $todo = DB::table('daily_todos')
             ->where('id', $item)
             ->where('user_id', $request->attributes->get('currentUser')->id)
             ->first();
         abort_unless($todo, 404);
-        if ($todo->recurring_source_id !== null) {
+        $deleteScope = $data['delete_scope'] ?? 'single';
+        $sourceId = $todo->recurring_source_id ?? $todo->id;
+        $source = DB::table('daily_todos')->where('id', $sourceId)->where('user_id', $request->attributes->get('currentUser')->id)->first();
+        $activeSeries = $source && $source->recurring_type !== 'none';
+        if ($activeSeries && $deleteScope === 'series') {
+            DB::table('daily_todos')->where('recurring_source_id', $sourceId)->where('user_id', $todo->user_id)->delete();
+            DB::table('daily_todos')->where('id', $sourceId)->where('user_id', $todo->user_id)->delete();
+        } elseif ($activeSeries) {
+            DB::table('daily_todos')->where('id', $item)->where('user_id', $todo->user_id)->update(['is_deleted' => true, 'updated_at' => now()]);
+        } elseif ($todo->recurring_source_id !== null) {
             DB::table('daily_todos')->where('id', $item)->update(['is_deleted' => true, 'updated_at' => now()]);
         } else {
             DB::table('daily_todos')->where('recurring_source_id', $item)->delete();
