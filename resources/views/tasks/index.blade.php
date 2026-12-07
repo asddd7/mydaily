@@ -89,7 +89,7 @@
         </nav>
         @else
         <div class="daily-todos-week-view-heading">
-            <a class="daily-todos-back-link" href="{{ route('tasks.index', ['view' => 'todos']) }}"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Kalender</a>
+            <a class="daily-todos-back-link" href="{{ route('tasks.index', ['view' => 'todos', 'todo_calendar' => 1]) }}"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Kalender</a>
             <div class="daily-todos-expanded-heading">
                 <div><p class="daily-todos-eyebrow">MINGGU TERPILIH</p><h2>{{ $selectedWeekStart->translatedFormat('d M') }} – {{ $selectedWeekStart->copy()->addDays(6)->translatedFormat('d M Y') }}</h2></div>
                 <span>{{ $dailyTodos->count() }} to-do</span>
