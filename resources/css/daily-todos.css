@@ -301,7 +301,7 @@
 .daily-todos-day-card h4 strong { color: var(--daily-todo-ink); font-size: 13px; }
 .daily-todos-day-empty { margin: 0; color: #a0aaba; font-size: 11px; line-height: 1.45; }
 .daily-todos-day-card .daily-todos-list { gap: 6px; }
-.daily-todos-day-card .daily-todos-item { grid-template-columns: 22px minmax(0, 1fr) 28px 28px; gap: 4px; padding: 7px 5px; }
+.daily-todos-day-card .daily-todos-item { display: grid; grid-template-columns: 22px minmax(0, 1fr) 28px 28px; align-items: center; gap: 4px; padding: 7px 5px; }
 .daily-todos-day-card .daily-todos-item-title { grid-column: 2; font-size: 11px; line-height: 1.4; }
 .daily-todos-day-card .daily-todos-item-type { grid-column: 2 / 3; grid-row: 2; font-size: 9px; }
 .daily-todos-day-card .daily-todos-edit { grid-column: 3; grid-row: 1; }
@@ -322,7 +322,7 @@
     .daily-todos-day-card h4 { grid-template-columns: 1fr auto; align-items: baseline; }
     .daily-todos-day-card h4 span { font-size: 11px; }
     .daily-todos-day-card h4 strong { font-size: 12px; }
-    .daily-todos-day-card .daily-todos-item { grid-template-columns: 27px minmax(0, 1fr) 28px 28px; min-height: 48px; gap: 6px; padding: 8px; }
+    .daily-todos-day-card .daily-todos-item { display: grid; grid-template-columns: 27px minmax(0, 1fr) 28px 28px; align-items: center; min-height: 48px; gap: 6px; padding: 8px; }
     .daily-todos-day-card .daily-todos-item-title { font-size: 13px; }
     .daily-todos-day-card .daily-todos-item-type { grid-column: 2 / 3; grid-row: 2; }
     .daily-todos-day-card .daily-todos-edit { grid-column: 3; grid-row: 1; }
