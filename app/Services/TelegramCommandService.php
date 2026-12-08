@@ -20,18 +20,45 @@ class TelegramCommandService
                 'received_at' => now(),
             ]);
             if ($inserted === 0) {
-                return null;
+                return DB::table('telegram_inbound_updates')
+                    ->where('update_id', $updateId)
+                    ->value('reply_text');
             }
 
             $account = DB::table('telegram_accounts')->where('chat_id', $chatId)->first();
             $reply = $account
                 ? $this->commands->executeForUser((int) $account->user_id, trim($body), '/start <kode>')
                 : $this->pairAccount($chatId, $username, trim($body));
+            if ($reply !== null) {
+                $reply = mb_substr($reply, 0, 4096);
+            }
 
-            DB::table('telegram_inbound_updates')->where('update_id', $updateId)->update(['processed_at' => now()]);
+            if (!$account) {
+                $account = DB::table('telegram_accounts')->where('chat_id', $chatId)->first();
+            }
+
+            DB::table('telegram_inbound_updates')->where('update_id', $updateId)->update([
+                'processed_at' => now(),
+                'user_id' => $account?->user_id,
+                'reply_text' => $reply,
+            ]);
 
             return $reply;
         });
+    }
+
+    public function clearReply(int|string $updateId, int|string $userId): bool
+    {
+        $updates = DB::table('telegram_inbound_updates')
+            ->where('update_id', $updateId)
+            ->where('user_id', $userId);
+        if (!$updates->exists()) {
+            return false;
+        }
+
+        $updates->update(['reply_text' => null]);
+
+        return true;
     }
 
     private function pairAccount(string $chatId, ?string $username, string $body): string

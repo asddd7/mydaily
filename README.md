@@ -149,13 +149,22 @@ party cron call to the Laravel endpoint unreliable. On another host, the
 Laravel endpoint `/notifications/cron/due-tasks` still accepts POST requests
 with `Authorization: Bearer <PUSH_CRON_SECRET>`.
 
-The same Worker can also receive Telegram updates at
-`/telegram/webhook` and forward them to Laravel's `/webhooks/telegram`
-endpoint. Add the Laravel `TELEGRAM_WEBHOOK_SECRET` as a Worker secret with the
-same value, then deploy the updated Worker. Check
-`https://<worker-host>/telegram/probe`; it must report `ok: true` before
-registering the Worker URL with Telegram. Register from a local project copy
-whose `.env` has the bot token and matching webhook secret:
+The same Worker can receive Telegram updates at `/telegram/webhook` and queue
+them in D1, so it does not need to call InfinityFree. Re-run
+`cloudflare/push-worker/schema.sql` in the existing D1 database to add the
+Telegram queue table; the SQL is safe to run alongside the existing push
+tables. Add Worker secrets `TELEGRAM_BOT_TOKEN` (the active bot token) and
+`TELEGRAM_WEBHOOK_SECRET` (the same value as Laravel's setting), then deploy
+the updated Worker. Keep the existing `SYNC_SECRET` unchanged; Laravel uses it
+to sign short-lived, per-user browser tickets.
+There is no need to export MyDaily task data into D1: MySQL remains the source
+of truth, and D1 only holds temporary Telegram queue entries.
+
+Build the latest frontend assets with `npm run build`, then upload the changed
+Laravel files and the complete `public/build` directory to InfinityFree.
+
+Register the webhook from a local project copy whose `.env` has the active bot
+token and matching webhook secret:
 
 ```sh
 php artisan config:clear
@@ -163,9 +172,13 @@ php artisan telegram:webhook-register https://<worker-host>/telegram/webhook
 php artisan telegram:webhook-info
 ```
 
-The relay rejects non-JSON responses from InfinityFree so its JavaScript
-challenge is reported as a webhook delivery error instead of silently consuming
-Telegram updates.
+While a user is signed in, MyDaily checks that user's Telegram queue on page
+load and when the page regains focus. Laravel processes only updates for that
+user's linked chat (or active pairing code), then the Worker sends the reply
+back to Telegram. Messages stay queued for up to seven days, but they are not
+processed while MyDaily is closed; open MyDaily and sign in to process them.
+Pairing codes still expire after 10 minutes, so open MyDaily while the code is
+valid to complete a new link.
 
 Push delivery also requires each user to grant browser permission on each
 device. iPhone users need iOS 16.4 or newer and must add the site to the Home
@@ -243,25 +256,26 @@ TELEGRAM_BOT_USERNAME=
 TELEGRAM_WEBHOOK_SECRET=
 ```
 
-Apply the additive schema migration and deploy the application over HTTPS:
+Apply the Telegram schema migrations and deploy the application over HTTPS.
+The first migration creates the tables if it has not already run; the second
+adds retry-safe reply data to an existing installation:
 
 ```sh
 php artisan migrate --path=database/migrations/2026_12_08_000001_create_telegram_bot_tables.php
+php artisan migrate --path=database/migrations/2026_12_08_000002_add_reply_data_to_telegram_inbound_updates.php
 ```
 
-After configuration is loaded, sign in as an administrator, open **Telegram
-Bot**, and register the webhook. If the hosting server cannot make outbound
-HTTPS requests to Telegram, run the following command from a local project
-copy with the bot token and webhook secret in its `.env` file:
+Configure the Cloudflare Worker as described above, then register its webhook
+URL from a local project copy with the bot token and webhook secret in `.env`:
 
 ```sh
-php artisan telegram:webhook-register https://your-domain.example/webhooks/telegram
+php artisan telegram:webhook-register https://<worker-host>/telegram/webhook
 php artisan telegram:webhook-info
 ```
 
 Then open the same page as a user, create a link code, and send
 `/start <kode>` to the bot. When `TELEGRAM_BOT_USERNAME` is set, the page also
-provides a direct link that starts the bot with the code. The webhook verifies
-Telegram's `X-Telegram-Bot-Api-Secret-Token` header and only processes private
-text messages. Replies are returned in the webhook response, avoiding a
-separate outbound `sendMessage` request from the hosting server.
+provides a direct link that starts the bot with the code. Telegram sends
+updates to the Worker; the authenticated browser transfers eligible updates to
+Laravel, and the Worker sends replies through Telegram's API. This avoids
+InfinityFree's outbound-connection and JavaScript-challenge restrictions.

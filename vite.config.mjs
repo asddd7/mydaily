@@ -19,6 +19,7 @@ export default defineConfig({
                 'resources/css/telegram.css',
                 'resources/js/page-loader.js',
                 'resources/js/push-notifications.js',
+                'resources/js/telegram-sync.js',
                 'resources/js/pwa-install.js',
                 'resources/js/money-receipt-ocr.js',
                 'resources/js/money-transaction-items.js',

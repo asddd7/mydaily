@@ -25,6 +25,8 @@ return new class extends Migration
             $table->string('chat_id', 32);
             $table->dateTime('received_at')->useCurrent();
             $table->dateTime('processed_at')->nullable();
+            $table->integer('user_id')->nullable()->index();
+            $table->text('reply_text')->nullable();
             $table->index(['chat_id', 'received_at']);
         });
     }

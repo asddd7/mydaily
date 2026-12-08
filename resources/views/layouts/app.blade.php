@@ -4,6 +4,9 @@
     <meta charset="utf-8">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <meta name="fcm-device-url" content="{{ route('fcm.devices.store') }}">
+    <meta name="telegram-sync-context-url" content="{{ route('telegram.sync-context') }}">
+    <meta name="telegram-process-update-url" content="{{ route('telegram.process-update') }}">
+    <meta name="telegram-acknowledge-update-url" content="{{ route('telegram.acknowledge-update') }}">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#1d4ed8">
     <meta name="mobile-web-app-capable" content="yes">
@@ -12,7 +15,7 @@
     <link rel="manifest" href="{{ app()->environment('local') ? route('pwa.manifest') : '/manifest.php?v=4' }}">
     <link rel="apple-touch-icon" href="/icons/icon-192.png">
     <title>@yield('title', 'MyDaily')</title>
-    @vite(['resources/css/style.css', 'resources/css/app.css', 'resources/js/page-loader.js', 'resources/js/push-notifications.js', 'resources/js/pwa-install.js'])
+    @vite(['resources/css/style.css', 'resources/css/app.css', 'resources/js/page-loader.js', 'resources/js/push-notifications.js', 'resources/js/telegram-sync.js', 'resources/js/pwa-install.js'])
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
     @stack('styles')
 </head>

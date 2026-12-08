@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Services\TelegramCommandService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -52,6 +53,11 @@ class TelegramWebhookController extends Controller
         try {
             $reply = $commands->handle($update['update_id'], $chatId, $username, $text);
             if ($reply !== null) {
+                $userId = DB::table('telegram_accounts')->where('chat_id', $chatId)->value('user_id');
+                if ($userId !== null) {
+                    $commands->clearReply($update['update_id'], $userId);
+                }
+
                 return response()->json([
                     'method' => 'sendMessage',
                     'chat_id' => $chatId,

@@ -18,6 +18,7 @@ function json(data, status = 200, origin = appOrigin) {
         status,
         headers: {
             'content-type': 'application/json; charset=utf-8',
+            'cache-control': 'no-store',
             'access-control-allow-origin': origin,
             'access-control-allow-methods': 'GET, POST, DELETE, OPTIONS',
             'access-control-allow-headers': 'Authorization, Content-Type',
@@ -523,74 +524,274 @@ async function runScheduledReminders(env) {
     return { checked: reminders.length, sent, failed };
 }
 
-async function probeTelegramOrigin() {
-    try {
-        const response = await fetch(`${appOrigin}/up`, {
-            headers: { accept: 'application/json' },
-            redirect: 'manual',
-        });
-        const contentType = response.headers.get('content-type') || '';
-        const isHtml = contentType.toLowerCase().includes('text/html');
-
-        return json({
-            ok: response.ok && !isHtml,
-            origin_status: response.status,
-            origin_content_type: contentType || '(missing)',
-        }, response.ok && !isHtml ? 200 : 502);
-    } catch {
-        return json({ ok: false, error: 'origin_unreachable' }, 502);
-    }
-}
-
-async function relayTelegramWebhook(request, env) {
+async function receiveTelegramUpdate(request, env, origin) {
     const secret = env.TELEGRAM_WEBHOOK_SECRET || '';
     const supplied = request.headers.get('X-Telegram-Bot-Api-Secret-Token') || '';
     if (!secret || supplied !== secret) {
-        return json({ error: 'Unauthorized' }, 401);
+        return json({ error: 'Unauthorized' }, 401, origin);
     }
 
     const declaredLength = Number(request.headers.get('content-length') || 0);
     if (declaredLength > 1_000_000) {
-        return json({ error: 'Payload too large' }, 413);
+        return json({ error: 'Payload too large' }, 413, origin);
     }
 
     const body = await request.arrayBuffer();
     if (body.byteLength > 1_000_000) {
-        return json({ error: 'Payload too large' }, 413);
+        return json({ error: 'Payload too large' }, 413, origin);
     }
 
-    let response;
+    let update;
     try {
-        response = await fetch(`${appOrigin}/webhooks/telegram`, {
-            method: 'POST',
-            headers: {
-                'content-type': request.headers.get('content-type') || 'application/json',
-                'X-Telegram-Bot-Api-Secret-Token': supplied,
-            },
-            body,
-            redirect: 'manual',
-        });
+        update = JSON.parse(new TextDecoder().decode(body));
     } catch {
-        return json({ error: 'MyDaily origin is unreachable' }, 502);
+        return json({ error: 'Invalid JSON payload' }, 400, origin);
     }
 
-    const contentType = response.headers.get('content-type') || '';
-    if (!contentType.toLowerCase().includes('application/json')) {
-        console.error('Telegram relay origin returned a non-JSON response', response.status, contentType);
-        return json({
-            error: 'MyDaily origin did not return JSON',
-            origin_status: response.status,
-            origin_content_type: contentType || '(missing)',
-        }, 502);
+    const message = update?.message;
+    const updateId = update?.update_id;
+    const chatId = message?.chat?.id;
+    if (
+        !Number.isSafeInteger(updateId)
+        || !Number.isSafeInteger(chatId)
+        || message?.chat?.type !== 'private'
+        || typeof message?.text !== 'string'
+        || message.text.length > 4096
+    ) {
+        return json({ ok: true, queued: false }, 200, origin);
     }
 
-    return new Response(response.body, {
-        status: response.status,
-        headers: {
-            'content-type': contentType,
-            'cache-control': 'no-store',
-        },
-    });
+    const pairingMatch = message.text.match(/^\/start\s+(\d{8})$/iu);
+    const syncSecret = env.SYNC_SECRET || '';
+    const pairingCodeHmac = pairingMatch && syncSecret.length >= 32
+        ? await hmacSha256Hex(syncSecret, await sha256Hex(pairingMatch[1]))
+        : null;
+    await env.DB.prepare(
+        `INSERT OR IGNORE INTO telegram_pending_updates
+            (update_id, chat_id, username, text, pairing_code_hmac, received_at)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+    ).bind(
+        String(updateId),
+        String(chatId),
+        typeof message.from?.username === 'string' ? message.from.username.slice(0, 64) : null,
+        message.text,
+        pairingCodeHmac,
+        Math.floor(Date.now() / 1000),
+    ).run();
+
+    return json({ ok: true, queued: true }, 200, origin);
+}
+
+async function verifyTelegramTicket(request, env) {
+    const authorization = request.headers.get('authorization') || '';
+    const ticket = authorization.startsWith('Bearer ') ? authorization.slice(7) : '';
+    const parts = ticket.split('.');
+    if (parts.length !== 3) return null;
+
+    try {
+        const secret = env.SYNC_SECRET || '';
+        if (secret.length < 32) return null;
+        const key = await crypto.subtle.importKey(
+            'raw', encoder.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['verify'],
+        );
+        const signature = Uint8Array.from(
+            atob(parts[2].replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - parts[2].length % 4) % 4)),
+            character => character.charCodeAt(0),
+        );
+        const valid = await crypto.subtle.verify(
+            'HMAC', key, signature, encoder.encode(`${parts[0]}.${parts[1]}`),
+        );
+        if (!valid) return null;
+
+        const header = JSON.parse(decodeBase64UrlText(parts[0]));
+        const claims = JSON.parse(decodeBase64UrlText(parts[1]));
+        const now = Math.floor(Date.now() / 1000);
+        const hasLinkedChat = typeof claims.chat_id === 'string' && /^\d{1,32}$/.test(claims.chat_id);
+        const hasActivePairing = typeof claims.pairing_code_hmac === 'string'
+            && /^[a-f0-9]{64}$/.test(claims.pairing_code_hmac)
+            && Number(claims.pairing_expires_at) > now;
+
+        return header.alg === 'HS256'
+            && claims.aud === 'mydaily-telegram-sync'
+            && typeof claims.sub === 'string'
+            && claims.sub.length > 0
+            && Number(claims.exp) > now
+            && (hasLinkedChat || hasActivePairing)
+            ? claims
+            : null;
+    } catch {
+        return null;
+    }
+}
+
+async function sha256Hex(value) {
+    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(value)));
+    return Array.from(digest, byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
+async function hmacSha256Hex(secret, value) {
+    const key = await crypto.subtle.importKey(
+        'raw', encoder.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'],
+    );
+    const signature = new Uint8Array(await crypto.subtle.sign('HMAC', key, encoder.encode(value)));
+    return Array.from(signature, byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
+function ticketOwnsUpdate(claims, update) {
+    if (claims.chat_id) return claims.chat_id === update.chat_id;
+    return Number(claims.pairing_expires_at) > Math.floor(Date.now() / 1000)
+        && claims.pairing_code_hmac === update.pairing_code_hmac;
+}
+
+async function signTelegramUpdate(update, claims, env) {
+    const secret = env.SYNC_SECRET || '';
+    const header = base64UrlText(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
+    const payload = base64UrlText(JSON.stringify({
+        aud: 'mydaily-telegram-update',
+        sub: String(claims.sub),
+        exp: Math.floor(Date.now() / 1000) + 180,
+        update_id: String(update.update_id),
+        chat_id: String(update.chat_id),
+        claim_token: update.claim_token,
+        text_hash: await sha256Hex(update.text || ''),
+        username_hash: await sha256Hex(update.username || ''),
+    }));
+    const unsigned = `${header}.${payload}`;
+    const key = await crypto.subtle.importKey(
+        'raw', encoder.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'],
+    );
+    const signature = await crypto.subtle.sign('HMAC', key, encoder.encode(unsigned));
+
+    return `${unsigned}.${base64Url(new Uint8Array(signature))}`;
+}
+
+async function pendingTelegramUpdates(request, env, origin) {
+    const claims = await verifyTelegramTicket(request, env);
+    if (!claims) return json({ error: 'Unauthorized' }, 401, origin);
+
+    const now = Math.floor(Date.now() / 1000);
+    const staleClaimBefore = now - 180;
+    let candidates = [];
+    if (claims.chat_id) {
+        const result = await env.DB.prepare(
+            `SELECT update_id, chat_id, username, text, reply_text
+             FROM telegram_pending_updates
+             WHERE chat_id = ? AND processed_at IS NULL
+               AND (claimed_at IS NULL OR claimed_at <= ?)
+             ORDER BY received_at LIMIT 10`,
+        ).bind(claims.chat_id, staleClaimBefore).all();
+        candidates = result.results || [];
+    } else if (Number(claims.pairing_expires_at) > now) {
+        const result = await env.DB.prepare(
+            `SELECT update_id, chat_id, username, text, reply_text
+             FROM telegram_pending_updates
+             WHERE processed_at IS NULL AND text IS NOT NULL
+               AND pairing_code_hmac = ?
+               AND (claimed_at IS NULL OR claimed_at <= ?)
+             ORDER BY received_at LIMIT 10`,
+        ).bind(claims.pairing_code_hmac, staleClaimBefore).all();
+        candidates = result.results || [];
+    }
+
+    if (candidates.length === 0) return json({ updates: [] }, 200, origin);
+    const claimToken = crypto.randomUUID();
+    await env.DB.batch(candidates.map(update => env.DB.prepare(
+        `UPDATE telegram_pending_updates SET claim_token = ?, claimed_at = ?
+         WHERE update_id = ? AND processed_at IS NULL
+           AND (claimed_at IS NULL OR claimed_at <= ?)`,
+    ).bind(claimToken, now, update.update_id, staleClaimBefore)));
+    const claimed = await env.DB.prepare(
+        `SELECT update_id, chat_id, username, text, reply_text, claim_token
+         FROM telegram_pending_updates
+         WHERE claim_token = ? AND processed_at IS NULL`,
+    ).bind(claimToken).all();
+    const updates = await Promise.all((claimed.results || []).map(async update => ({
+        ...update,
+        delivery_ticket: await signTelegramUpdate(update, claims, env),
+    })));
+
+    return json({ updates }, 200, origin);
+}
+
+async function completeTelegramUpdate(request, env, origin) {
+    const claims = await verifyTelegramTicket(request, env);
+    if (!claims) return json({ error: 'Unauthorized' }, 401, origin);
+
+    let data;
+    try {
+        data = await request.json();
+    } catch {
+        return json({ error: 'Invalid JSON payload' }, 400, origin);
+    }
+    if (
+        typeof data.update_id !== 'string'
+        || !/^\d{1,20}$/.test(data.update_id)
+        || typeof data.claim_token !== 'string'
+        || data.claim_token.length > 128
+        || (data.reply !== null && typeof data.reply !== 'string')
+        || (typeof data.reply === 'string' && data.reply.length > 4096)
+    ) {
+        return json({ error: 'Invalid completion payload' }, 422, origin);
+    }
+
+    const update = await env.DB.prepare(
+        `SELECT update_id, chat_id, text, reply_text, pairing_code_hmac
+         FROM telegram_pending_updates
+         WHERE update_id = ? AND claim_token = ? AND processed_at IS NULL`,
+    ).bind(data.update_id, data.claim_token).first();
+    if (!update) return json({ error: 'Update claim expired' }, 409, origin);
+    if (!ticketOwnsUpdate(claims, update)) return json({ error: 'Forbidden' }, 403, origin);
+
+    const reply = typeof data.reply === 'string' ? data.reply : update.reply_text;
+    if (typeof reply === 'string' && reply.length > 0) {
+        if (!env.TELEGRAM_BOT_TOKEN) {
+            await env.DB.prepare(
+                'UPDATE telegram_pending_updates SET claim_token = NULL, claimed_at = NULL WHERE update_id = ?',
+            ).bind(data.update_id).run();
+            return json({ error: 'Telegram bot token is not configured in the Worker' }, 503, origin);
+        }
+
+        await env.DB.prepare(
+            'UPDATE telegram_pending_updates SET reply_text = ? WHERE update_id = ? AND claim_token = ?',
+        ).bind(reply, data.update_id, data.claim_token).run();
+        let response;
+        let result;
+        try {
+            response = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
+                method: 'POST',
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify({ chat_id: update.chat_id, text: reply }),
+            });
+            result = await response.json();
+        } catch {
+            await env.DB.prepare(
+                'UPDATE telegram_pending_updates SET claim_token = NULL, claimed_at = NULL WHERE update_id = ?',
+            ).bind(data.update_id).run();
+            return json({ error: 'Telegram API is temporarily unavailable' }, 502, origin);
+        }
+        if (!response.ok || !result?.ok) {
+            await env.DB.prepare(
+                'UPDATE telegram_pending_updates SET claim_token = NULL, claimed_at = NULL WHERE update_id = ?',
+            ).bind(data.update_id).run();
+            console.error('Telegram sendMessage failed', response.status, result?.error_code || 'unknown');
+            return json({ error: 'Telegram could not send the reply' }, 502, origin);
+        }
+    }
+
+    await env.DB.prepare(
+        `UPDATE telegram_pending_updates
+         SET processed_at = ?, chat_id = NULL, username = NULL, text = NULL,
+             reply_text = NULL, pairing_code_hmac = NULL, claim_token = NULL, claimed_at = NULL
+         WHERE update_id = ? AND claim_token = ?`,
+    ).bind(Math.floor(Date.now() / 1000), data.update_id, data.claim_token).run();
+
+    return json({ completed: true }, 200, origin);
+}
+
+async function cleanupTelegramUpdates(env) {
+    const cutoff = Math.floor(Date.now() / 1000) - 7 * 24 * 60 * 60;
+    await env.DB.prepare('DELETE FROM telegram_pending_updates WHERE received_at < ?')
+        .bind(cutoff).run();
 }
 
 export default {
@@ -616,11 +817,14 @@ export default {
         if (url.pathname === '/health' && request.method === 'GET') {
             return json({ ok: true, service: 'mydaily-push-reminders' }, 200, corsOrigin);
         }
-        if (url.pathname === '/telegram/probe' && request.method === 'GET') {
-            return probeTelegramOrigin();
-        }
         if (url.pathname === '/telegram/webhook' && request.method === 'POST') {
-            return relayTelegramWebhook(request, env);
+            return receiveTelegramUpdate(request, env, corsOrigin);
+        }
+        if (url.pathname === '/telegram/pending' && request.method === 'GET') {
+            return pendingTelegramUpdates(request, env, corsOrigin);
+        }
+        if (url.pathname === '/telegram/complete' && request.method === 'POST') {
+            return completeTelegramUpdate(request, env, corsOrigin);
         }
         if (url.pathname === '/sync/task' && request.method === 'POST') {
             return syncTask(request, env, null, corsOrigin);
@@ -645,6 +849,7 @@ export default {
     async scheduled(event, env, ctx) {
         ctx.waitUntil((async () => {
             try {
+                await cleanupTelegramUpdates(env);
                 if (event.cron === '0 1 * * *') {
                     const dailyDigests = await runDailyDigests(env, new Date());
                     console.log('Daily digest summary', JSON.stringify(dailyDigests));

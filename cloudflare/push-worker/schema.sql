@@ -46,3 +46,25 @@ CREATE TABLE IF NOT EXISTS task_reminder_deliveries (
     sent_at TEXT NOT NULL,
     PRIMARY KEY (task_id, reminder_at, token_hash)
 );
+
+CREATE TABLE IF NOT EXISTS telegram_pending_updates (
+    update_id TEXT PRIMARY KEY NOT NULL,
+    chat_id TEXT NULL,
+    username TEXT NULL,
+    text TEXT NULL,
+    reply_text TEXT NULL,
+    pairing_code_hmac TEXT NULL,
+    received_at INTEGER NOT NULL,
+    processed_at INTEGER NULL,
+    claim_token TEXT NULL,
+    claimed_at INTEGER NULL
+);
+
+CREATE INDEX IF NOT EXISTS telegram_pending_chat_idx
+    ON telegram_pending_updates(chat_id, processed_at, received_at);
+
+CREATE INDEX IF NOT EXISTS telegram_pending_received_idx
+    ON telegram_pending_updates(received_at);
+
+CREATE INDEX IF NOT EXISTS telegram_pending_pairing_idx
+    ON telegram_pending_updates(pairing_code_hmac, processed_at, received_at);
