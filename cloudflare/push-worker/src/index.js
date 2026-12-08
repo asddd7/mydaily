@@ -523,6 +523,76 @@ async function runScheduledReminders(env) {
     return { checked: reminders.length, sent, failed };
 }
 
+async function probeTelegramOrigin() {
+    try {
+        const response = await fetch(`${appOrigin}/up`, {
+            headers: { accept: 'application/json' },
+            redirect: 'manual',
+        });
+        const contentType = response.headers.get('content-type') || '';
+        const isHtml = contentType.toLowerCase().includes('text/html');
+
+        return json({
+            ok: response.ok && !isHtml,
+            origin_status: response.status,
+            origin_content_type: contentType || '(missing)',
+        }, response.ok && !isHtml ? 200 : 502);
+    } catch {
+        return json({ ok: false, error: 'origin_unreachable' }, 502);
+    }
+}
+
+async function relayTelegramWebhook(request, env) {
+    const secret = env.TELEGRAM_WEBHOOK_SECRET || '';
+    const supplied = request.headers.get('X-Telegram-Bot-Api-Secret-Token') || '';
+    if (!secret || supplied !== secret) {
+        return json({ error: 'Unauthorized' }, 401);
+    }
+
+    const declaredLength = Number(request.headers.get('content-length') || 0);
+    if (declaredLength > 1_000_000) {
+        return json({ error: 'Payload too large' }, 413);
+    }
+
+    const body = await request.arrayBuffer();
+    if (body.byteLength > 1_000_000) {
+        return json({ error: 'Payload too large' }, 413);
+    }
+
+    let response;
+    try {
+        response = await fetch(`${appOrigin}/webhooks/telegram`, {
+            method: 'POST',
+            headers: {
+                'content-type': request.headers.get('content-type') || 'application/json',
+                'X-Telegram-Bot-Api-Secret-Token': supplied,
+            },
+            body,
+            redirect: 'manual',
+        });
+    } catch {
+        return json({ error: 'MyDaily origin is unreachable' }, 502);
+    }
+
+    const contentType = response.headers.get('content-type') || '';
+    if (!contentType.toLowerCase().includes('application/json')) {
+        console.error('Telegram relay origin returned a non-JSON response', response.status, contentType);
+        return json({
+            error: 'MyDaily origin did not return JSON',
+            origin_status: response.status,
+            origin_content_type: contentType || '(missing)',
+        }, 502);
+    }
+
+    return new Response(response.body, {
+        status: response.status,
+        headers: {
+            'content-type': contentType,
+            'cache-control': 'no-store',
+        },
+    });
+}
+
 export default {
     async fetch(request, env) {
         const url = new URL(request.url);
@@ -545,6 +615,12 @@ export default {
         if (origin && !origins.has(origin)) return json({ error: 'Origin not allowed' }, 403);
         if (url.pathname === '/health' && request.method === 'GET') {
             return json({ ok: true, service: 'mydaily-push-reminders' }, 200, corsOrigin);
+        }
+        if (url.pathname === '/telegram/probe' && request.method === 'GET') {
+            return probeTelegramOrigin();
+        }
+        if (url.pathname === '/telegram/webhook' && request.method === 'POST') {
+            return relayTelegramWebhook(request, env);
         }
         if (url.pathname === '/sync/task' && request.method === 'POST') {
             return syncTask(request, env, null, corsOrigin);

@@ -19,9 +19,20 @@ class TelegramSettingsController extends Controller
         $account = DB::table('telegram_accounts')->where('user_id', $userId)->first();
         $botConfigured = $this->botConfigured();
         $botUsername = ltrim((string) config('services.telegram.bot_username'), '@');
-        $webhookUrl = route('telegram.webhook.receive');
+        $workerBaseUrl = rtrim((string) config('services.cloudflare_push.url'), '/');
+        $workerConfigured = filter_var($workerBaseUrl, FILTER_VALIDATE_URL)
+            && str_starts_with($workerBaseUrl, 'https://');
+        $webhookUrl = $workerConfigured
+            ? $workerBaseUrl.'/telegram/webhook'
+            : route('telegram.webhook.receive');
 
-        return view('telegram.settings', compact('account', 'botConfigured', 'botUsername', 'webhookUrl'));
+        return view('telegram.settings', compact(
+            'account',
+            'botConfigured',
+            'botUsername',
+            'webhookUrl',
+            'workerConfigured',
+        ));
     }
 
     public function issueLinkCode(Request $request): RedirectResponse
@@ -84,7 +95,13 @@ class TelegramSettingsController extends Controller
         }
 
         try {
-            $botApi->setWebhook(route('telegram.webhook.receive'), (string) config('services.telegram.webhook_secret'));
+            $workerBaseUrl = rtrim((string) config('services.cloudflare_push.url'), '/');
+            $workerConfigured = filter_var($workerBaseUrl, FILTER_VALIDATE_URL)
+                && str_starts_with($workerBaseUrl, 'https://');
+            $webhookUrl = $workerConfigured
+                ? $workerBaseUrl.'/telegram/webhook'
+                : route('telegram.webhook.receive');
+            $botApi->setWebhook($webhookUrl, (string) config('services.telegram.webhook_secret'));
         } catch (Throwable $error) {
             Log::error('Telegram webhook registration failed.', [
                 'exception' => $error::class,

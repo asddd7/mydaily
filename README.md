@@ -149,6 +149,24 @@ party cron call to the Laravel endpoint unreliable. On another host, the
 Laravel endpoint `/notifications/cron/due-tasks` still accepts POST requests
 with `Authorization: Bearer <PUSH_CRON_SECRET>`.
 
+The same Worker can also receive Telegram updates at
+`/telegram/webhook` and forward them to Laravel's `/webhooks/telegram`
+endpoint. Add the Laravel `TELEGRAM_WEBHOOK_SECRET` as a Worker secret with the
+same value, then deploy the updated Worker. Check
+`https://<worker-host>/telegram/probe`; it must report `ok: true` before
+registering the Worker URL with Telegram. Register from a local project copy
+whose `.env` has the bot token and matching webhook secret:
+
+```sh
+php artisan config:clear
+php artisan telegram:webhook-register https://<worker-host>/telegram/webhook
+php artisan telegram:webhook-info
+```
+
+The relay rejects non-JSON responses from InfinityFree so its JavaScript
+challenge is reported as a webhook delivery error instead of silently consuming
+Telegram updates.
+
 Push delivery also requires each user to grant browser permission on each
 device. iPhone users need iOS 16.4 or newer and must add the site to the Home
 Screen before enabling web notifications.

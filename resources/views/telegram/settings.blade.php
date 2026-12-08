@@ -68,11 +68,15 @@
         <p>Alamat webhook untuk bot ini:</p>
         <code class="telegram-webhook-url">{{ $webhookUrl }}</code>
         @if (request()->attributes->get('currentUser')->role === 'admin' && $botConfigured)
-            <form method="post" action="{{ route('telegram.register-webhook') }}">
-                @csrf
-                <button class="whatsapp-button" type="submit">Daftarkan webhook ke Telegram</button>
-            </form>
-            <small>Jika server gagal menghubungi Telegram, jalankan perintah ini dari terminal komputer lokal dengan token dan secret Telegram di file <code>.env</code> lokal:</small>
+            @if ($workerConfigured)
+                <small>Worker Cloudflare meneruskan update ke Laravel. Jalankan perintah ini dari terminal komputer lokal. Pastikan secret webhook di lokal, hosting, dan Worker sama:</small>
+            @else
+                <form method="post" action="{{ route('telegram.register-webhook') }}">
+                    @csrf
+                    <button class="whatsapp-button" type="submit">Daftarkan webhook ke Telegram</button>
+                </form>
+                <small>Jika server gagal menghubungi Telegram, jalankan perintah ini dari terminal komputer lokal dengan token dan secret Telegram di file <code>.env</code> lokal:</small>
+            @endif
             <code class="telegram-webhook-url">php artisan telegram:webhook-register "{{ $webhookUrl }}"</code>
         @else
             <small>Administrator dapat mendaftarkan webhook setelah token bot dikonfigurasi.</small>
