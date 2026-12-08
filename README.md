@@ -232,8 +232,18 @@ php artisan migrate --path=database/migrations/2026_12_08_000001_create_telegram
 ```
 
 After configuration is loaded, sign in as an administrator, open **Telegram
-Bot**, and register the webhook. Then open the same page as a user, create a
-link code, and send `/start <kode>` to the bot. When `TELEGRAM_BOT_USERNAME` is
-set, the page also provides a direct link that starts the bot with the code.
-The webhook verifies Telegram's `X-Telegram-Bot-Api-Secret-Token` header and
-only processes private text messages.
+Bot**, and register the webhook. If the hosting server cannot make outbound
+HTTPS requests to Telegram, run the following command from a local project
+copy with the bot token and webhook secret in its `.env` file:
+
+```sh
+php artisan telegram:webhook-register https://your-domain.example/webhooks/telegram
+php artisan telegram:webhook-info
+```
+
+Then open the same page as a user, create a link code, and send
+`/start <kode>` to the bot. When `TELEGRAM_BOT_USERNAME` is set, the page also
+provides a direct link that starts the bot with the code. The webhook verifies
+Telegram's `X-Telegram-Bot-Api-Secret-Token` header and only processes private
+text messages. Replies are returned in the webhook response, avoiding a
+separate outbound `sendMessage` request from the hosting server.

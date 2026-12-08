@@ -7,14 +7,6 @@ use RuntimeException;
 
 class TelegramBotApiService
 {
-    public function sendText(string $chatId, string $text): void
-    {
-        $this->request('sendMessage', [
-            'chat_id' => $chatId,
-            'text' => mb_substr($text, 0, 4096),
-        ]);
-    }
-
     public function setWebhook(string $url, string $secret): void
     {
         $this->request('setWebhook', [
@@ -23,6 +15,17 @@ class TelegramBotApiService
             'allowed_updates' => ['message'],
             'drop_pending_updates' => false,
         ]);
+    }
+
+    public function getWebhookInfo(): array
+    {
+        $result = $this->request('getWebhookInfo', []);
+
+        if (!is_array($result['result'] ?? null)) {
+            throw new RuntimeException('Telegram returned an invalid webhook status response.');
+        }
+
+        return $result['result'];
     }
 
     private function request(string $method, array $payload): array

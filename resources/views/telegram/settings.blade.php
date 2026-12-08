@@ -72,6 +72,8 @@
                 @csrf
                 <button class="whatsapp-button" type="submit">Daftarkan webhook ke Telegram</button>
             </form>
+            <small>Jika server gagal menghubungi Telegram, jalankan perintah ini dari terminal komputer lokal dengan token dan secret Telegram di file <code>.env</code> lokal:</small>
+            <code class="telegram-webhook-url">php artisan telegram:webhook-register "{{ $webhookUrl }}"</code>
         @else
             <small>Administrator dapat mendaftarkan webhook setelah token bot dikonfigurasi.</small>
         @endif

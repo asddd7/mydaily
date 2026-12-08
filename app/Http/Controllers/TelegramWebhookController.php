@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Services\TelegramBotApiService;
 use App\Services\TelegramCommandService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -14,7 +13,6 @@ class TelegramWebhookController extends Controller
     public function receive(
         Request $request,
         TelegramCommandService $commands,
-        TelegramBotApiService $botApi,
     ): JsonResponse {
         if (strlen($request->getContent()) > 1_000_000) {
             return response()->json(['message' => 'Webhook payload is too large.'], 413);
@@ -54,7 +52,11 @@ class TelegramWebhookController extends Controller
         try {
             $reply = $commands->handle($update['update_id'], $chatId, $username, $text);
             if ($reply !== null) {
-                $botApi->sendText($chatId, $reply);
+                return response()->json([
+                    'method' => 'sendMessage',
+                    'chat_id' => $chatId,
+                    'text' => mb_substr($reply, 0, 4096),
+                ]);
             }
         } catch (Throwable $error) {
             Log::error('Telegram webhook update could not be processed.', [
