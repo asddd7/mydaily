@@ -332,12 +332,14 @@ class TaskController extends Controller
 
         $currentCategory = $currentTask->kategori ?? 'daily';
         $recurringType = $request->input('recurring_type', 'none');
+        $removeDeadline = $request->boolean('remove_deadline');
 
         $usesDeadline = $recurringType === 'none'
             && $request->boolean('deadline_enabled');
 
         $data = $request->validate([
             'nama_tugas' => ['required', 'string', 'max:100'],
+            'remove_deadline' => ['required', 'boolean'],
             'deadline_enabled' => ['required', 'boolean'],
             'deadline' => $usesDeadline
                 ? ['required', 'date']
@@ -364,9 +366,11 @@ class TaskController extends Controller
 
         $recurringType = $data['recurring_type'] ?? 'none';
 
-        $deadline = $recurringType !== 'none'
-            ? today()->toDateString()
-            : ($usesDeadline ? $data['deadline'] : null);
+        $deadline = $removeDeadline
+            ? null
+            : ($recurringType !== 'none'
+                ? today()->toDateString()
+                : ($usesDeadline ? $data['deadline'] : null));
 
         $reminderEnabled = $request->boolean('reminder_enabled');
 

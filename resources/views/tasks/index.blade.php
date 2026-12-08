@@ -575,6 +575,7 @@
                         @method('put')
                         <input type="hidden" name="_form" value="task_edit">
                         <input type="hidden" name="_task_id" value="{{ $task->id }}">
+                        <input type="hidden" name="remove_deadline" value="{{ $isEditError ? old('remove_deadline', '0') : '0' }}" data-remove-deadline-value>
                         <label class="task-field task-field-wide">Nama tugas
                             <input name="nama_tugas" value="{{ $isEditError ? old('nama_tugas', $task->nama_tugas) : $task->nama_tugas }}" maxlength="100" required>
                         </label>
@@ -596,6 +597,18 @@
                             </label>
                         </div>
 
+                        <div class="task-field-wide task-clear-deadline-row" data-clear-deadline-row>
+                            <button
+                                class="task-clear-deadline"
+                                type="button"
+                                data-clear-deadline
+                                @if ($task->deadline === null || ($isEditError && old('remove_deadline') === '1')) hidden @endif
+                            >
+                                <i class="fa-regular fa-calendar-xmark" aria-hidden="true"></i>
+                                Hapus tenggat
+                            </button>
+                        </div>
+
                         <label class="task-field" data-deadline-field>
                             Tenggat
                             <input
@@ -607,14 +620,7 @@
                             >
                         </label>
 
-                        <p
-                            class="task-recurring-deadline-note task-field-wide"
-                            data-deadline-note
-                            hidden
-                        >
-                            Tugas berulang akan dimulai hari ini.
-                        </p>
-                        <p class="task-recurring-deadline-note task-field-wide" data-deadline-note hidden>Tanggal tugas saat ini tetap digunakan sebagai tanggal awal.</p>
+                        <p class="task-recurring-deadline-note task-field-wide" data-deadline-note hidden>Tugas berulang memakai tenggat sebagai tanggal awal. Jika tenggat dihapus, pengulangan berikutnya dihitung mulai hari ini.</p>
                         @php($reminderEnabled = $isEditError ? (bool) old('reminder_enabled', $task->reminder_at ? '1' : '0') : (bool) $task->reminder_at)
                         <div class="task-reminder-field task-field-wide" data-reminder-control>
                             <label class="task-reminder-toggle">
@@ -968,9 +974,12 @@
         const recurrence = form.querySelector('[name="recurring_type"]');
         const deadlineOption = form.querySelector('[data-deadline-option]');
         const deadlineToggle = form.querySelector('[data-deadline-toggle]');
+        const clearDeadlineButton = form.querySelector('[data-clear-deadline]');
+        const removeDeadlineValue = form.querySelector('[data-remove-deadline-value]');
         const deadlineField = form.querySelector('[data-deadline-field]');
         const deadlineInput = deadlineField?.querySelector('[name="deadline"]');
         const deadlineNote = form.querySelector('[data-deadline-note]');
+        const clearDeadlineRow = form.querySelector('[data-clear-deadline-row]');
 
         if (
             !(recurrence instanceof HTMLSelectElement) ||
@@ -997,10 +1006,28 @@
             if (deadlineNote instanceof HTMLElement) {
                 deadlineNote.hidden = !recurring;
             }
+
+            if (clearDeadlineButton instanceof HTMLButtonElement) clearDeadlineButton.hidden = !deadlineInput.value;
+            if (clearDeadlineRow instanceof HTMLElement) clearDeadlineRow.hidden = !deadlineInput.value;
         };
 
         recurrence.addEventListener('change', updateDeadlineVisibility);
         deadlineToggle.addEventListener('change', updateDeadlineVisibility);
+
+        clearDeadlineButton?.addEventListener('click', () => {
+            deadlineInput.value = '';
+            if (removeDeadlineValue instanceof HTMLInputElement) removeDeadlineValue.value = '1';
+            deadlineToggle.checked = false;
+            deadlineToggle.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+        deadlineToggle.addEventListener('change', () => {
+            if (deadlineToggle.checked && removeDeadlineValue instanceof HTMLInputElement) removeDeadlineValue.value = '0';
+        });
+
+        if (removeDeadlineValue instanceof HTMLInputElement && removeDeadlineValue.value === '1') {
+            deadlineInput.value = '';
+            if (clearDeadlineButton instanceof HTMLButtonElement) clearDeadlineButton.hidden = true;
+        }
 
         updateDeadlineVisibility();
     });

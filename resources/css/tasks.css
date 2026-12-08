@@ -170,6 +170,48 @@
     accent-color: #2563eb;
 }
 
+.content .tasks-page [data-deadline-option] {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+
+.content .tasks-page .task-clear-deadline-row {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: -9px;
+    margin-bottom: -9px;
+}
+
+.content .tasks-page .task-clear-deadline-row[hidden] { display: none !important; }
+
+.content .tasks-page button.task-clear-deadline {
+    display: inline-flex;
+    min-height: 34px;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    padding: 6px 10px;
+    border: 1px solid #fecaca;
+    border-radius: 8px;
+    background: #fff;
+    color: #b42318;
+    font: inherit;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.content .tasks-page button.task-clear-deadline:hover {
+    border-color: #fca5a5;
+    background: #fff7f7;
+    box-shadow: none;
+}
+
+.content .tasks-page button.task-clear-deadline[hidden] { display: none !important; }
+
 .content .tasks-page .task-reminder-badge {
     color: #1d4ed8;
 }
