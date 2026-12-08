@@ -29,6 +29,7 @@ class RequireUser
             'notifications.push.cron',
             'whatsapp.webhook.verify',
             'whatsapp.webhook.receive',
+            'telegram.webhook.receive',
         ], true) || in_array($request->path(), [
             'koneksi/login.php',
             'register.php',

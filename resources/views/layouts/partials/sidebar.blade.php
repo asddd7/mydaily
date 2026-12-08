@@ -29,6 +29,9 @@
     <a href="{{ route('whatsapp.settings') }}" @class(['active' => request()->routeIs('whatsapp.*')])>
         <i class="fa-brands fa-whatsapp"></i><span>WhatsApp Bot</span>
     </a>
+    <a href="{{ route('telegram.settings') }}" @class(['active' => request()->routeIs('telegram.*')])>
+        <i class="fa-brands fa-telegram"></i><span>Telegram Bot</span>
+    </a>
     @if (request()->attributes->get('currentUser')->role === 'admin')
         <a href="{{ route('admin.database-structure') }}" @class(['active' => request()->routeIs('admin.*')])>
             <i class="fa-solid fa-table"></i><span>Struktur DB</span>

@@ -245,6 +245,25 @@ class DatabaseStructureController extends Controller
                 ],
             ],
             [
+                'title' => 'Telegram Bot',
+                'description' => 'Tautan akun Telegram, verifikasi secret webhook, deduplikasi update, dan perintah task serta to-do.',
+                'routes' => [
+                    '/settings/telegram',
+                    '/settings/telegram/link-code',
+                    '/settings/telegram/link',
+                    '/settings/telegram/webhook',
+                    '/webhooks/telegram',
+                ],
+                'tables' => ['telegram_accounts', 'telegram_inbound_updates', 'daily_todos', 'tugas', 'users'],
+                'files' => [
+                    'Controller' => ['app/Http/Controllers/TelegramSettingsController.php', 'app/Http/Controllers/TelegramWebhookController.php'],
+                    'Service' => ['app/Services/TelegramCommandService.php', 'app/Services/TelegramBotApiService.php'],
+                    'View' => ['resources/views/telegram/settings.blade.php'],
+                    'Schema' => ['database/migrations/2026_12_08_000001_create_telegram_bot_tables.php'],
+                    'Routes' => ['routes/web.php'],
+                ],
+            ],
+            [
                 'title' => 'Autentikasi',
                 'description' => 'Login, pendaftaran, dan pemulihan kata sandi.',
                 'routes' => ['/login', '/register', '/forgot-password', '/reset-password/{token}', '/logout'],

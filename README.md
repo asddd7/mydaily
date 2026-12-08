@@ -208,3 +208,32 @@ After deployment, sign in to MyDaily, open **WhatsApp Bot**, generate a code,
 and send `TAUTKAN <kode>` to the bot number. Then use `BANTUAN` for available
 commands. The bot only accepts text messages, and task completion reuses
 MyDaily's recurring-task behavior.
+
+## Telegram bot
+
+The Telegram bot uses the same task and daily-to-do text commands as the
+WhatsApp bot. It only accepts private chats, links through a one-time code,
+and deduplicates Telegram updates before processing them.
+
+Create a bot with Telegram's `@BotFather`, then configure these environment
+values on the server. Keep the bot token and webhook secret private. The secret
+must contain only letters, numbers, underscores, or hyphens:
+
+```dotenv
+TELEGRAM_BOT_TOKEN=
+TELEGRAM_BOT_USERNAME=
+TELEGRAM_WEBHOOK_SECRET=
+```
+
+Apply the additive schema migration and deploy the application over HTTPS:
+
+```sh
+php artisan migrate --path=database/migrations/2026_12_08_000001_create_telegram_bot_tables.php
+```
+
+After configuration is loaded, sign in as an administrator, open **Telegram
+Bot**, and register the webhook. Then open the same page as a user, create a
+link code, and send `/start <kode>` to the bot. When `TELEGRAM_BOT_USERNAME` is
+set, the page also provides a direct link that starts the bot with the code.
+The webhook verifies Telegram's `X-Telegram-Bot-Api-Secret-Token` header and
+only processes private text messages.

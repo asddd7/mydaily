@@ -1,0 +1,40 @@
+.telegram-settings-page {
+    --whatsapp-green: #229ed9;
+    --whatsapp-green-dark: #168ac2;
+    --whatsapp-soft: #f2f9fd;
+}
+
+.telegram-settings-page .whatsapp-heading-icon {
+    border-color: #c8eafa;
+    background: linear-gradient(145deg, #f2fbff, #ddf3fd);
+}
+
+.telegram-settings-page .whatsapp-button {
+    border-color: #229ed9;
+    background: #229ed9;
+}
+
+.telegram-settings-page .whatsapp-button:hover {
+    border-color: #168ac2;
+    background: #168ac2;
+}
+
+.telegram-webhook-card {
+    display: grid;
+    align-content: start;
+    gap: 10px;
+}
+
+.telegram-webhook-card h2,
+.telegram-webhook-card p { margin: 0; }
+
+.telegram-webhook-url {
+    display: block;
+    overflow-wrap: anywhere;
+    padding: 10px 12px;
+    border: 1px solid #e4eaf0;
+    border-radius: 10px;
+    background: #f8fafc;
+    color: #425168;
+    font-size: 12px;
+}

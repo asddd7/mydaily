@@ -8,6 +8,11 @@ return [
         'verify_token' => env('WHATSAPP_VERIFY_TOKEN'),
         'graph_api_version' => env('WHATSAPP_GRAPH_API_VERSION'),
     ],
+    'telegram' => [
+        'bot_token' => env('TELEGRAM_BOT_TOKEN'),
+        'bot_username' => env('TELEGRAM_BOT_USERNAME'),
+        'webhook_secret' => env('TELEGRAM_WEBHOOK_SECRET'),
+    ],
     'cloudflare_push' => [
         'url' => env('CLOUDFLARE_PUSH_WORKER_URL'),
         'secret' => env('CLOUDFLARE_PUSH_SYNC_SECRET'),

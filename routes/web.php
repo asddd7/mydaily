@@ -21,6 +21,8 @@ use App\Http\Controllers\PushTestNotificationController;
 use App\Http\Controllers\CloudflarePushSyncController;
 use App\Http\Controllers\WhatsAppSettingsController;
 use App\Http\Controllers\WhatsAppWebhookController;
+use App\Http\Controllers\TelegramSettingsController;
+use App\Http\Controllers\TelegramWebhookController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -46,6 +48,17 @@ Route::post('/settings/whatsapp/link-code', [WhatsAppSettingsController::class, 
     ->name('whatsapp.link-code');
 Route::delete('/settings/whatsapp/link', [WhatsAppSettingsController::class, 'unlink'])
     ->name('whatsapp.unlink');
+Route::post('/webhooks/telegram', [TelegramWebhookController::class, 'receive'])
+    ->middleware('throttle:120,1')
+    ->name('telegram.webhook.receive');
+Route::get('/settings/telegram', [TelegramSettingsController::class, 'index'])
+    ->name('telegram.settings');
+Route::post('/settings/telegram/link-code', [TelegramSettingsController::class, 'issueLinkCode'])
+    ->name('telegram.link-code');
+Route::delete('/settings/telegram/link', [TelegramSettingsController::class, 'unlink'])
+    ->name('telegram.unlink');
+Route::post('/settings/telegram/webhook', [TelegramSettingsController::class, 'registerWebhook'])
+    ->name('telegram.register-webhook');
 Route::get('/firebase-messaging-sw.js', FirebaseMessagingServiceWorkerController::class)
     ->name('firebase.messaging-sw');
 Route::get('/firebase-messaging-worker.js', FirebaseMessagingServiceWorkerController::class)

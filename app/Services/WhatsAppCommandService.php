@@ -42,6 +42,11 @@ class WhatsAppCommandService
         });
     }
 
+    public function executeForUser(int $userId, string $body, string $linkInstruction = 'TAUTKAN <kode>'): string
+    {
+        return $this->runCommand($userId, trim($body), $linkInstruction);
+    }
+
     private function pairAccount(string $sender, string $body): string
     {
         if (!preg_match('/^(?:LINK|TAUTKAN)\s+(\d{8})$/iu', $body, $matches)) {
@@ -86,10 +91,10 @@ class WhatsAppCommandService
         return "Akun MyDaily berhasil ditautkan.\nKirim BANTUAN untuk melihat perintah.";
     }
 
-    private function runCommand(int $userId, string $body): string
+    private function runCommand(int $userId, string $body, string $linkInstruction = 'TAUTKAN <kode>'): string
     {
         if (preg_match('/^(?:BANTUAN|HELP)$/iu', $body)) {
-            return $this->helpMessage();
+            return $this->helpMessage($linkInstruction);
         }
 
         if (preg_match('/^DAFTAR$/iu', $body)) {
@@ -266,7 +271,7 @@ class WhatsAppCommandService
         return trim((string) preg_replace('/\s+/u', ' ', $title));
     }
 
-    private function helpMessage(): string
+    private function helpMessage(string $linkInstruction = 'TAUTKAN <kode>'): string
     {
         return implode("\n", [
             'Perintah MyDaily:',
@@ -280,7 +285,7 @@ class WhatsAppCommandService
             'TASK SELESAI <id>',
             'TASK HAPUS <id> KONFIRMASI',
             '',
-            'ID item terlihat pada hasil DAFTAR. Untuk menautkan akun: TAUTKAN <kode>.',
+            'ID item terlihat pada hasil DAFTAR. Untuk menautkan akun: '.$linkInstruction.'.',
         ]);
     }
 }

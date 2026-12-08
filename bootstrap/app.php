@@ -18,6 +18,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->validateCsrfTokens(except: [
             'notifications/cron/due-tasks',
             'webhooks/whatsapp',
+            'webhooks/telegram',
         ]);
         $middleware->web(append: [
             SecurityHeaders::class,
