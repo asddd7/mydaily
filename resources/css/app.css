@@ -3184,8 +3184,8 @@ body {
     min-height: var(--header-h);
     padding: 10px 24px;
     gap: 14px;
-    background: linear-gradient(112deg, #172554 0%, #1e3a70 58%, #155e75 100%);
-    box-shadow: 0 6px 24px rgba(15, 23, 42, .13);
+    background: linear-gradient(135deg, #1e40af 0%, #2563eb 58%, #0284c7 100%);
+    box-shadow: 0 4px 18px rgba(30, 64, 175, .16);
 }
 
 .app-topbar-logo {
