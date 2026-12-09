@@ -9,7 +9,10 @@ use Illuminate\Support\Facades\RateLimiter;
 
 class TelegramCommandService
 {
-    public function __construct(private readonly WhatsAppCommandService $commands)
+    public function __construct(
+        private readonly WhatsAppCommandService $commands,
+        private readonly TaskCompletionService $taskCompletion,
+    )
     {
     }
 
@@ -59,6 +62,49 @@ class TelegramCommandService
         if (preg_match('/^\/(?:help|start)$/iu', $body)) {
             return $this->helpMessage();
         }
+        if (preg_match('/^\/tasks?$/iu', $body)) {
+            return $this->listTasks($userId);
+        }
+        if (preg_match('/^\/task_add\s+(.+)$/isu', $body, $matches)) {
+            return $this->addTask($userId, today()->toDateString(), $matches[1]);
+        }
+        if (preg_match('/^\/task_add_date\s+(\d{4}-\d{2}-\d{2})\s+(.+)$/isu', $body, $matches)) {
+            $date = $this->validDate($matches[1]);
+            return $date ? $this->addTask($userId, $date, $matches[2]) : 'Format tanggal tidak valid. Gunakan YYYY-MM-DD.';
+        }
+        if (preg_match('/^\/task_add_no_deadline\s+(.+)$/isu', $body, $matches)) {
+            return $this->addTask($userId, null, $matches[1]);
+        }
+        if (preg_match('/^\/task_edit\s+(\d+)\s+(.+)$/isu', $body, $matches)) {
+            return $this->commands->executeForUser($userId, 'TASK UBAH '.$matches[1].' '.$matches[2], '/start <kode>');
+        }
+        if (preg_match('/^\/task_deadline\s+(\d+)\s+(\S+)$/iu', $body, $matches)) {
+            $date = mb_strtolower($matches[2]) === 'hapus' ? null : $this->validDate($matches[2]);
+            if (mb_strtolower($matches[2]) !== 'hapus' && $date === null) return 'Format tenggat tidak valid. Gunakan YYYY-MM-DD atau hapus.';
+            $updated = DB::table('tugas')->where('id', (int) $matches[1])->where('user_id', $userId)->whereNull('parent_id')->update(['deadline' => $date]);
+            return $updated ? ($date ? 'Tenggat task diperbarui: '.$date : 'Tenggat task dihapus.') : 'Task tidak ditemukan atau tenggat tidak berubah.';
+        }
+        if (preg_match('/^\/task_repeat\s+(\d+)\s+(none|daily|weekly|monthly|yearly)$/iu', $body, $matches)) {
+            $taskId = (int) $matches[1];
+            $type = strtolower($matches[2]);
+            $task = DB::table('tugas')->where('id', $taskId)->where('user_id', $userId)->whereNull('parent_id')->first();
+            if (!$task) return 'Task tidak ditemukan.';
+            if ($type !== 'none' && !$task->deadline) return 'Task perlu tenggat sebelum pengulangan diaktifkan. Atur dengan /task_deadline '.$taskId.' YYYY-MM-DD.';
+            DB::table('tugas')->where('id', $taskId)->where('user_id', $userId)->update(['recurring_type' => $type]);
+            return $type === 'none' ? 'Pengulangan task dihentikan.' : 'Pengulangan task diatur: '.$type.'.';
+        }
+        if (preg_match('/^\/task_done\s+(\d+)$/iu', $body, $matches)) {
+            return $this->setTaskCompleted($userId, (int) $matches[1], true);
+        }
+        if (preg_match('/^\/task_undo\s+(\d+)$/iu', $body, $matches)) {
+            return $this->setTaskCompleted($userId, (int) $matches[1], false);
+        }
+        if (preg_match('/^\/task_delete\s+(\d+)\s+KONFIRMASI$/iu', $body, $matches)) {
+            return $this->commands->executeForUser($userId, 'TASK HAPUS '.$matches[1].' KONFIRMASI', '/start <kode>');
+        }
+        if (preg_match('/^\/task_delete\s+\d+$/iu', $body)) {
+            return 'Penghapusan perlu konfirmasi. Contoh: /task_delete 12 KONFIRMASI.';
+        }
         if (preg_match('/^\/todo(?:\s+(\d{4}-\d{2}-\d{2}))?$/iu', $body, $matches)) {
             $date = isset($matches[1]) ? $this->validDate($matches[1]) : today()->toDateString();
             return $date ? $this->listTodos($userId, $date) : 'Format tanggal tidak valid. Gunakan YYYY-MM-DD.';
@@ -95,6 +141,43 @@ class TelegramCommandService
         }
 
         return null;
+    }
+
+    private function listTasks(int $userId): string
+    {
+        $tasks = DB::table('tugas')->where('user_id', $userId)->whereNull('parent_id')->where('selesai', false)
+            ->orderByRaw('deadline IS NULL')->orderBy('deadline')->orderBy('urutan')->limit(30)
+            ->get(['id', 'nama_tugas', 'deadline', 'recurring_type']);
+        if ($tasks->isEmpty()) return "Tidak ada task yang belum selesai.\nGunakan /task_add <judul> untuk menambahkan.";
+
+        $lines = ['Task yang belum selesai:'];
+        foreach ($tasks as $task) {
+            $deadline = $task->deadline ? ' (tenggat '.$task->deadline.')' : ' (tanpa tenggat)';
+            $repeat = $task->recurring_type && $task->recurring_type !== 'none' ? ' (berulang '.$task->recurring_type.')' : '';
+            $lines[] = '[ ] TASK #'.$task->id.' '.mb_substr($task->nama_tugas, 0, 120).$deadline.$repeat;
+        }
+        $lines[] = '';
+        $lines[] = 'Gunakan /task_done, /task_edit, /task_deadline, atau /task_delete dengan ID di atas.';
+        return implode("\n", $lines);
+    }
+
+    private function addTask(int $userId, ?string $deadline, string $title): string
+    {
+        $title = $this->normalizeTitle($title);
+        if ($title === '' || mb_strlen($title) > 100) return 'Judul task harus berisi 1-100 karakter.';
+        DB::table('tugas')->insert([
+            'user_id' => $userId, 'nama_tugas' => $title, 'deadline' => $deadline, 'selesai' => false,
+            'recurring_type' => 'none', 'kategori' => 'casual', 'urutan' => 0,
+        ]);
+        return $deadline ? "Task ditambahkan dengan tenggat {$deadline}: {$title}" : 'Task ditambahkan tanpa tenggat: '.$title;
+    }
+
+    private function setTaskCompleted(int $userId, int $taskId, bool $completed): string
+    {
+        $exists = DB::table('tugas')->where('id', $taskId)->where('user_id', $userId)->whereNull('parent_id')->exists();
+        if (!$exists) return 'Task tidak ditemukan.';
+        $this->taskCompletion->setCompleted($userId, $taskId, $completed);
+        return $completed ? 'Task ditandai selesai.' : 'Task ditandai belum selesai.';
     }
 
     private function listTodos(int $userId, string $date): string
@@ -305,7 +388,14 @@ class TelegramCommandService
             '/todo_repeat <id> <none|daily|weekly|monthly|yearly|days:senin,rabu> — atur pengulangan.',
             '/todo_delete <id> [satu|semua] KONFIRMASI — hapus to-do.',
             '',
-            'Perintah task lama tetap tersedia. Gunakan BANTUAN untuk daftar lengkap.',
+            'Perintah task:',
+            '/tasks — daftar task aktif.',
+            '/task_add <judul> — tambah task dengan tenggat hari ini.',
+            '/task_add_date YYYY-MM-DD <judul> — tambah task dengan tenggat tertentu.',
+            '/task_add_no_deadline <judul> — tambah task tanpa tenggat.',
+            '/task_edit <id> <judul>, /task_deadline <id> YYYY-MM-DD|hapus.',
+            '/task_repeat <id> <none|daily|weekly|monthly|yearly> — atur pengulangan task.',
+            '/task_done <id>, /task_undo <id>, /task_delete <id> KONFIRMASI.',
         ]);
     }
 

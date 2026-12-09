@@ -283,6 +283,12 @@ commands include `/todo [YYYY-MM-DD]`, `/todo_add <judul>`,
 full command guide. Editing or deleting a recurring series supports `semua`;
 `satu` affects only the selected occurrence.
 
+Task commands include `/tasks`, `/task_add <judul>` (deadline today),
+`/task_add_date YYYY-MM-DD <judul>`, `/task_add_no_deadline <judul>`,
+`/task_edit <id> <judul>`, `/task_deadline <id> YYYY-MM-DD|hapus`,
+`/task_repeat <id> <none|daily|weekly|monthly|yearly>`, `/task_done <id>`, `/task_undo <id>`, and
+`/task_delete <id> KONFIRMASI` (also removes subtasks).
+
 Then open the same page as a user, create a link code, and send
 `/start <kode>` to the bot. When `TELEGRAM_BOT_USERNAME` is set, the page also
 provides a direct link that starts the bot with the code. Telegram sends

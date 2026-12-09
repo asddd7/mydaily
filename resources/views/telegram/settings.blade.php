@@ -86,13 +86,18 @@
     <article class="whatsapp-card whatsapp-commands">
         <h2>Perintah yang tersedia</h2>
         <ul>
-            <li><code>/todo [YYYY-MM-DD]</code> — lihat to-do pada tanggal tertentu atau hari ini.</li>
-            <li><code>/todo_add &lt;judul&gt;</code> dan <code>/todo_add_date YYYY-MM-DD &lt;judul&gt;</code> — tambah to-do.</li>
-            <li><code>/todo_done &lt;id&gt;</code> dan <code>/todo_undo &lt;id&gt;</code> — ubah status selesai.</li>
-            <li><code>/todo_edit &lt;id&gt; [satu|semua] &lt;judul&gt;</code> — edit satu jadwal atau seluruh rangkaian berulang.</li>
-            <li><code>/todo_repeat &lt;id&gt; &lt;none|daily|weekly|monthly|yearly|days:senin,rabu&gt;</code> — atur pengulangan.</li>
-            <li><code>/todo_delete &lt;id&gt; [satu|semua] KONFIRMASI</code> — hapus jadwal atau seluruh rangkaian.</li>
-            <li><code>/help</code> — tampilkan bantuan bot.</li>
+            <li><code>/todo [YYYY-MM-DD]</code> â€” lihat to-do pada tanggal tertentu atau hari ini.</li>
+            <li><code>/todo_add &lt;judul&gt;</code> dan <code>/todo_add_date YYYY-MM-DD &lt;judul&gt;</code> â€” tambah to-do.</li>
+            <li><code>/todo_done &lt;id&gt;</code> dan <code>/todo_undo &lt;id&gt;</code> â€” ubah status selesai.</li>
+            <li><code>/todo_edit &lt;id&gt; [satu|semua] &lt;judul&gt;</code> â€” edit satu jadwal atau seluruh rangkaian berulang.</li>
+            <li><code>/todo_repeat &lt;id&gt; &lt;none|daily|weekly|monthly|yearly|days:senin,rabu&gt;</code> â€” atur pengulangan.</li>
+            <li><code>/todo_delete &lt;id&gt; [satu|semua] KONFIRMASI</code> â€” hapus jadwal atau seluruh rangkaian.</li>
+            <li><code>/tasks</code> â€” lihat task aktif; <code>/task_add &lt;judul&gt;</code> â€” tambah dengan tenggat hari ini.</li>
+            <li><code>/task_add_date YYYY-MM-DD &lt;judul&gt;</code> atau <code>/task_add_no_deadline &lt;judul&gt;</code> â€” tambah task dengan atau tanpa tenggat.</li>
+            <li><code>/task_edit &lt;id&gt; &lt;judul&gt;</code>, <code>/task_deadline &lt;id&gt; YYYY-MM-DD|hapus</code> â€” ubah task atau tenggat.</li>
+            <li><code>/task_repeat &lt;id&gt; &lt;none|daily|weekly|monthly|yearly&gt;</code> â€” atur pengulangan task.</li>
+            <li><code>/task_done &lt;id&gt;</code>, <code>/task_undo &lt;id&gt;</code>, <code>/task_delete &lt;id&gt; KONFIRMASI</code>.</li>
+            <li><code>/help</code> â€” tampilkan bantuan bot.</li>
         </ul>
         <p>Gunakan chat pribadi dengan bot. Penghapusan memerlukan kata <code>KONFIRMASI</code>. Perintah task lama tetap tersedia.</p>
     </article>
