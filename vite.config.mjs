@@ -17,6 +17,7 @@ export default defineConfig({
                 'resources/css/daily-todos.css',
                 'resources/css/whatsapp.css',
                 'resources/css/telegram.css',
+                'resources/css/ui-refresh.css',
                 'resources/js/page-loader.js',
                 'resources/js/push-notifications.js',
                 'resources/js/telegram-sync.js',
