@@ -304,8 +304,13 @@ class MoneyPlanController extends Controller
             throw $exception;
         }
 
+        $transactionDate = strtotime((string) $data['tanggal']);
+
         return redirect()
-            ->route('money.index')
+            ->route('money.index', [
+                'bulan' => (int) date('n', $transactionDate),
+                'tahun' => (int) date('Y', $transactionDate),
+            ])
             ->with('status', 'Transaksi berhasil ditambahkan.');
     }
 
