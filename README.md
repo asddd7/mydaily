@@ -289,6 +289,13 @@ Task commands include `/tasks`, `/task_add <judul>` (deadline today),
 `/task_repeat <id> <none|daily|weekly|monthly|yearly>`, `/task_done <id>`, `/task_undo <id>`, and
 `/task_delete <id> KONFIRMASI` (also removes subtasks).
 
+Finance commands include `/money_summary [YYYY-MM]`,
+`/money_history [YYYY-MM]`,
+`/money_add <income|expense> <cash|online> <jumlah> [YYYY-MM-DD] <kategori> [| catatan]`,
+`/money_delete <id> KONFIRMASI`, and
+`/money_limit <cash|online> <jumlah>`. Transaction amounts use digits with an
+optional decimal point, such as `25000` or `25000.50`.
+
 Then open the same page as a user, create a link code, and send
 `/start <kode>` to the bot. When `TELEGRAM_BOT_USERNAME` is set, the page also
 provides a direct link that starts the bot with the code. Telegram sends

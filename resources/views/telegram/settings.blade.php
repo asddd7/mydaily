@@ -97,6 +97,9 @@
             <li><code>/task_edit &lt;id&gt; &lt;judul&gt;</code>, <code>/task_deadline &lt;id&gt; YYYY-MM-DD|hapus</code> — ubah task atau tenggat.</li>
             <li><code>/task_repeat &lt;id&gt; &lt;none|daily|weekly|monthly|yearly&gt;</code> — atur pengulangan task.</li>
             <li><code>/task_done &lt;id&gt;</code>, <code>/task_undo &lt;id&gt;</code>, <code>/task_delete &lt;id&gt; KONFIRMASI</code>.</li>
+            <li><code>/money_summary [YYYY-MM]</code> dan <code>/money_history [YYYY-MM]</code> — ringkasan dan riwayat keuangan.</li>
+            <li><code>/money_add income|expense cash|online &lt;jumlah&gt; [YYYY-MM-DD] &lt;kategori&gt; [| catatan]</code> — catat transaksi.</li>
+            <li><code>/money_delete &lt;id&gt; KONFIRMASI</code> dan <code>/money_limit cash|online &lt;jumlah&gt;</code>.</li>
             <li><code>/help</code> — tampilkan bantuan bot.</li>
         </ul>
         <p>Gunakan chat pribadi dengan bot. Penghapusan memerlukan kata <code>KONFIRMASI</code>. Perintah task lama tetap tersedia.</p>

@@ -6,6 +6,7 @@ use App\Http\Controllers\DailyTodoController;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Storage;
 
 class TelegramCommandService
 {
@@ -105,6 +106,44 @@ class TelegramCommandService
         if (preg_match('/^\/task_delete\s+\d+$/iu', $body)) {
             return 'Penghapusan perlu konfirmasi. Contoh: /task_delete 12 KONFIRMASI.';
         }
+        if (preg_match('/^\/money(?:_summary)?(?:\s+(\d{4}-\d{2}))?$/iu', $body, $matches)) {
+            $period = $matches[1] ?? now()->format('Y-m');
+            return $this->moneySummary($userId, $period);
+        }
+        if (preg_match('/^\/money_history(?:\s+(\d{4}-\d{2}))?$/iu', $body, $matches)) {
+            $period = $matches[1] ?? now()->format('Y-m');
+            return $this->moneyHistory($userId, $period);
+        }
+        if (preg_match('/^\/money_add\s+(income|expense)\s+(cash|online)\s+(\d+(?:\.\d{1,2})?)(?:\s+(\d{4}-\d{2}-\d{2}))?\s+(.+)$/isu', $body, $matches)) {
+            $date = isset($matches[4]) && $matches[4] !== '' ? $this->validDate($matches[4]) : today()->toDateString();
+            if (!$date) return 'Format tanggal tidak valid. Gunakan YYYY-MM-DD.';
+            return $this->addMoneyTransaction($userId, strtolower($matches[1]), strtolower($matches[2]), $matches[3], $date, $matches[5]);
+        }
+        if (preg_match('/^\/money_delete\s+(\d+)\s+KONFIRMASI$/iu', $body, $matches)) {
+            $username = $this->telegramUsername($userId);
+            $transactionId = (int) $matches[1];
+            $receiptPaths = DB::table('money_plan_receipts as receipts')->join('money_plan', 'money_plan.id', '=', 'receipts.money_plan_id')
+                ->where('money_plan.id', $transactionId)->where('money_plan.username', $username)->pluck('receipts.file_path');
+            $deleted = DB::table('money_plan')->where('id', $transactionId)->where('username', $username)->delete();
+            if (!$deleted) return 'Transaksi tidak ditemukan.';
+            if ($receiptPaths->isNotEmpty()) Storage::disk('local')->delete($receiptPaths->all());
+            return 'Transaksi berhasil dihapus.';
+        }
+        if (preg_match('/^\/money_delete\s+\d+$/iu', $body)) {
+            return 'Penghapusan perlu konfirmasi. Contoh: /money_delete 25 KONFIRMASI.';
+        }
+        if (preg_match('/^\/money_limit\s+(cash|online)\s+(\d+(?:\.\d{1,2})?)$/iu', $body, $matches)) {
+            $amount = (float) $matches[2];
+            if ($amount <= 0 || $amount > 9999999999.99) return 'Limit harus lebih besar dari 0 dan maksimal Rp 9.999.999.999,99.';
+            $period = now();
+            DB::table('money_plan_limits')->updateOrInsert([
+                'username' => $this->telegramUsername($userId),
+                'period_year' => (int) $period->year,
+                'period_month' => (int) $period->month,
+                'payment_method' => strtolower($matches[1]),
+            ], ['amount' => number_format($amount, 2, '.', ''), 'updated_at' => now(), 'created_at' => now()]);
+            return 'Limit '.$matches[1].' bulan ini diatur menjadi Rp '.number_format($amount, 0, ',', '.').'.';
+        }
         if (preg_match('/^\/todo(?:\s+(\d{4}-\d{2}-\d{2}))?$/iu', $body, $matches)) {
             $date = isset($matches[1]) ? $this->validDate($matches[1]) : today()->toDateString();
             return $date ? $this->listTodos($userId, $date) : 'Format tanggal tidak valid. Gunakan YYYY-MM-DD.';
@@ -178,6 +217,63 @@ class TelegramCommandService
         if (!$exists) return 'Task tidak ditemukan.';
         $this->taskCompletion->setCompleted($userId, $taskId, $completed);
         return $completed ? 'Task ditandai selesai.' : 'Task ditandai belum selesai.';
+    }
+
+    private function telegramUsername(int $userId): string
+    {
+        return (string) DB::table('users')->where('id', $userId)->value('username');
+    }
+
+    private function moneySummary(int $userId, string $period): string
+    {
+        if (!preg_match('/^(\d{4})-(\d{2})$/', $period, $matches) || (int) $matches[2] < 1 || (int) $matches[2] > 12) {
+            return 'Format periode tidak valid. Gunakan YYYY-MM.';
+        }
+        $username = $this->telegramUsername($userId);
+        $totals = DB::table('money_plan')->where('username', $username)->whereYear('tanggal', (int) $matches[1])->whereMonth('tanggal', (int) $matches[2])
+            ->selectRaw("SUM(CASE WHEN type = 'income' THEN amount ELSE 0 END) AS income")
+            ->selectRaw("SUM(CASE WHEN type = 'expense' THEN amount ELSE 0 END) AS expense")
+            ->selectRaw("SUM(CASE WHEN payment_method = 'cash' AND type = 'income' THEN amount WHEN payment_method = 'cash' AND type = 'expense' THEN -amount ELSE 0 END) AS cash")
+            ->selectRaw("SUM(CASE WHEN payment_method = 'online' AND type = 'income' THEN amount WHEN payment_method = 'online' AND type = 'expense' THEN -amount ELSE 0 END) AS online")
+            ->first();
+        $income = (float) ($totals->income ?? 0);
+        $expense = (float) ($totals->expense ?? 0);
+        return "Ringkasan keuangan {$period}:\nPemasukan: Rp ".number_format($income, 0, ',', '.')."\nPengeluaran: Rp ".number_format($expense, 0, ',', '.')."\nSelisih: Rp ".number_format($income - $expense, 0, ',', '.')."\nSaldo cash: Rp ".number_format((float) ($totals->cash ?? 0), 0, ',', '.')."\nSaldo online: Rp ".number_format((float) ($totals->online ?? 0), 0, ',', '.');
+    }
+
+    private function moneyHistory(int $userId, string $period): string
+    {
+        if (!preg_match('/^(\d{4})-(\d{2})$/', $period, $matches) || (int) $matches[2] < 1 || (int) $matches[2] > 12) {
+            return 'Format periode tidak valid. Gunakan YYYY-MM.';
+        }
+        $transactions = DB::table('money_plan')->where('username', $this->telegramUsername($userId))->whereYear('tanggal', (int) $matches[1])->whereMonth('tanggal', (int) $matches[2])
+            ->orderByDesc('tanggal')->orderByDesc('id')->limit(20)->get(['id', 'tanggal', 'type', 'category', 'amount', 'payment_method']);
+        if ($transactions->isEmpty()) return "Belum ada transaksi untuk {$period}.";
+        $lines = ["Riwayat keuangan {$period}:"];
+        foreach ($transactions as $transaction) {
+            $kind = $transaction->type === 'income' ? 'Masuk' : 'Keluar';
+            $lines[] = "#{$transaction->id} {$transaction->tanggal} {$kind} Rp ".number_format((float) $transaction->amount, 0, ',', '.')." - {$transaction->category} ({$transaction->payment_method})";
+        }
+        $lines[] = '';
+        $lines[] = 'Hapus transaksi dengan /money_delete <id> KONFIRMASI.';
+        return implode("\n", $lines);
+    }
+
+    private function addMoneyTransaction(int $userId, string $type, string $method, string $amount, string $date, string $details): string
+    {
+        $parts = array_map('trim', explode('|', $details, 2));
+        $category = $this->normalizeTitle($parts[0] ?? '');
+        $description = $this->normalizeTitle($parts[1] ?? '');
+        $value = (float) $amount;
+        if ($category === '' || mb_strlen($category) > 100 || $value <= 0 || $value > 9999999999.99) {
+            return 'Kategori wajib diisi (maksimal 100 karakter) dan jumlah harus lebih besar dari 0.';
+        }
+        DB::table('money_plan')->insert([
+            'username' => $this->telegramUsername($userId), 'type' => $type, 'category' => $category,
+            'amount' => number_format($value, 2, '.', ''), 'description' => $description !== '' ? mb_substr($description, 0, 1000) : null,
+            'tanggal' => $date, 'payment_method' => $method,
+        ]);
+        return ($type === 'income' ? 'Pemasukan' : 'Pengeluaran')." dicatat: Rp ".number_format($value, 0, ',', '.')." ({$category}, {$date}).";
     }
 
     private function listTodos(int $userId, string $date): string
@@ -396,6 +492,13 @@ class TelegramCommandService
             '/task_edit <id> <judul>, /task_deadline <id> YYYY-MM-DD|hapus.',
             '/task_repeat <id> <none|daily|weekly|monthly|yearly> — atur pengulangan task.',
             '/task_done <id>, /task_undo <id>, /task_delete <id> KONFIRMASI.',
+            '',
+            'Perintah keuangan:',
+            '/money_summary [YYYY-MM] — ringkasan bulan ini atau periode pilihan.',
+            '/money_history [YYYY-MM] — maksimal 20 transaksi pada periode.',
+            '/money_add <income|expense> <cash|online> <jumlah> [YYYY-MM-DD] <kategori> [| catatan].',
+            '/money_delete <id> KONFIRMASI — hapus transaksi.',
+            '/money_limit <cash|online> <jumlah> — atur limit bulan ini.',
         ]);
     }
 

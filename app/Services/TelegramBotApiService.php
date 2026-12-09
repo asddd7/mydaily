@@ -39,6 +39,11 @@ class TelegramBotApiService
                 ['command' => 'task_done', 'description' => 'Tandai task selesai'],
                 ['command' => 'task_undo', 'description' => 'Tandai task belum selesai'],
                 ['command' => 'task_delete', 'description' => 'Hapus task dan subtugas'],
+                ['command' => 'money_summary', 'description' => 'Lihat ringkasan keuangan bulanan'],
+                ['command' => 'money_history', 'description' => 'Lihat riwayat transaksi bulanan'],
+                ['command' => 'money_add', 'description' => 'Catat pemasukan atau pengeluaran'],
+                ['command' => 'money_delete', 'description' => 'Hapus transaksi keuangan'],
+                ['command' => 'money_limit', 'description' => 'Atur limit pengeluaran bulanan'],
                 ['command' => 'help', 'description' => 'Lihat bantuan bot'],
             ],
         ]);
