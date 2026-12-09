@@ -114,7 +114,7 @@ body {
 .sidebar a.active::before { display: none; }
 
 .content {
-    padding: 24px clamp(16px, 2.5vw, 34px) 30px;
+    padding: calc(var(--ui-header-height) + 20px) clamp(16px, 2.5vw, 34px) 30px;
     gap: 20px;
 }
 
@@ -173,7 +173,7 @@ textarea:focus-visible {
         z-index: 10000;
     }
 
-    .content { margin-left: 0 !important; width: 100% !important; padding: 16px 13px 24px; gap: 16px; }
+    .content { margin-left: 0 !important; width: 100% !important; padding: calc(var(--ui-header-height) + 16px) 13px 24px; gap: 16px; }
     .card:hover { transform: none; }
 }
 
