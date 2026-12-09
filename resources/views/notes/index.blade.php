@@ -56,16 +56,6 @@
                     <h2 id="noteModalTitle">Tulis catatan baru</h2>
                     <p>Tuangkan apa yang sedang kamu pikirkan.</p>
                 </div>
-
-                <button
-                    type="button"
-                    class="notes-modal-close"
-                    data-close-note-modal
-                    aria-label="Tutup modal"
-                    title="Tutup"
-                >
-                    <i class="fa-solid fa-xmark" aria-hidden="true"></i>
-                </button>
             </div>
 
             <form
