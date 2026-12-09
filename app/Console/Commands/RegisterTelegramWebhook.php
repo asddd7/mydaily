@@ -29,6 +29,7 @@ class RegisterTelegramWebhook extends Command
 
         try {
             $botApi->setWebhook($url, $secret);
+            $botApi->setMyCommands();
         } catch (Throwable $error) {
             $this->error('Telegram webhook registration failed. Check the bot token and this machine\'s internet connection.');
             $this->line('Error: '.$error::class.' (code '.$error->getCode().')');
@@ -36,7 +37,7 @@ class RegisterTelegramWebhook extends Command
             return self::FAILURE;
         }
 
-        $this->info('Telegram webhook registered: '.$url);
+        $this->info('Telegram webhook and command menu registered: '.$url);
 
         return self::SUCCESS;
     }

@@ -242,9 +242,10 @@ MyDaily's recurring-task behavior.
 
 ## Telegram bot
 
-The Telegram bot uses the same task and daily-to-do text commands as the
-WhatsApp bot. It only accepts private chats, links through a one-time code,
-and deduplicates Telegram updates before processing them.
+The Telegram bot accepts dedicated slash commands for daily to-dos, including
+recurring schedules. It only accepts private chats, links through a one-time
+code, and deduplicates Telegram updates before processing them. Existing task
+commands remain available.
 
 Create a bot with Telegram's `@BotFather`, then configure these environment
 values on the server. Keep the bot token and webhook secret private. The secret
@@ -272,6 +273,15 @@ URL from a local project copy with the bot token and webhook secret in `.env`:
 php artisan telegram:webhook-register https://<worker-host>/telegram/webhook
 php artisan telegram:webhook-info
 ```
+
+Webhook registration also publishes the command menu in Telegram. To-do
+commands include `/todo [YYYY-MM-DD]`, `/todo_add <judul>`,
+`/todo_add_date YYYY-MM-DD <judul>`, `/todo_done <id>`, `/todo_undo <id>`,
+`/todo_edit <id> [satu|semua] <judul>`,
+`/todo_repeat <id> <none|daily|weekly|monthly|yearly|days:senin,rabu>`, and
+`/todo_delete <id> [satu|semua] KONFIRMASI`. Use `/help` in Telegram for the
+full command guide. Editing or deleting a recurring series supports `semua`;
+`satu` affects only the selected occurrence.
 
 Then open the same page as a user, create a link code, and send
 `/start <kode>` to the bot. When `TELEGRAM_BOT_USERNAME` is set, the page also

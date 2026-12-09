@@ -17,6 +17,23 @@ class TelegramBotApiService
         ]);
     }
 
+    public function setMyCommands(): void
+    {
+        $this->request('setMyCommands', [
+            'commands' => [
+                ['command' => 'todo', 'description' => 'Lihat daftar to-do berdasarkan tanggal'],
+                ['command' => 'todo_add', 'description' => 'Tambah to-do untuk hari ini'],
+                ['command' => 'todo_add_date', 'description' => 'Tambah to-do pada tanggal tertentu'],
+                ['command' => 'todo_done', 'description' => 'Tandai to-do selesai'],
+                ['command' => 'todo_undo', 'description' => 'Tandai to-do belum selesai'],
+                ['command' => 'todo_edit', 'description' => 'Edit satu atau semua to-do berulang'],
+                ['command' => 'todo_repeat', 'description' => 'Atur pengulangan to-do'],
+                ['command' => 'todo_delete', 'description' => 'Hapus satu atau semua to-do berulang'],
+                ['command' => 'help', 'description' => 'Lihat bantuan bot'],
+            ],
+        ]);
+    }
+
     public function getWebhookInfo(): array
     {
         $result = $this->request('getWebhookInfo', []);

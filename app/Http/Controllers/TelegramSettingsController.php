@@ -102,6 +102,7 @@ class TelegramSettingsController extends Controller
                 ? $workerBaseUrl.'/telegram/webhook'
                 : route('telegram.webhook.receive');
             $botApi->setWebhook($webhookUrl, (string) config('services.telegram.webhook_secret'));
+            $botApi->setMyCommands();
         } catch (Throwable $error) {
             Log::error('Telegram webhook registration failed.', [
                 'exception' => $error::class,

@@ -86,15 +86,15 @@
     <article class="whatsapp-card whatsapp-commands">
         <h2>Perintah yang tersedia</h2>
         <ul>
-            <li><code>DAFTAR</code> â€” lihat to-do hari ini dan task aktif.</li>
-            <li><code>TODO TAMBAH &lt;judul&gt;</code>, <code>TODO UBAH &lt;id&gt; &lt;judul&gt;</code>, <code>TODO SELESAI &lt;id&gt;</code>.</li>
-            <li><code>TODO HAPUS &lt;id&gt; KONFIRMASI</code>.</li>
-            <li><code>TASK TAMBAH &lt;judul&gt;</code> â€” tenggat otomatis hari ini.</li>
-            <li><code>TASK UBAH &lt;id&gt; &lt;judul&gt;</code>, <code>TASK SELESAI &lt;id&gt;</code>.</li>
-            <li><code>TASK HAPUS &lt;id&gt; KONFIRMASI</code> â€” juga menghapus subtugas.</li>
-            <li><code>BANTUAN</code> â€” tampilkan bantuan bot.</li>
+            <li><code>/todo [YYYY-MM-DD]</code> — lihat to-do pada tanggal tertentu atau hari ini.</li>
+            <li><code>/todo_add &lt;judul&gt;</code> dan <code>/todo_add_date YYYY-MM-DD &lt;judul&gt;</code> — tambah to-do.</li>
+            <li><code>/todo_done &lt;id&gt;</code> dan <code>/todo_undo &lt;id&gt;</code> — ubah status selesai.</li>
+            <li><code>/todo_edit &lt;id&gt; [satu|semua] &lt;judul&gt;</code> — edit satu jadwal atau seluruh rangkaian berulang.</li>
+            <li><code>/todo_repeat &lt;id&gt; &lt;none|daily|weekly|monthly|yearly|days:senin,rabu&gt;</code> — atur pengulangan.</li>
+            <li><code>/todo_delete &lt;id&gt; [satu|semua] KONFIRMASI</code> — hapus jadwal atau seluruh rangkaian.</li>
+            <li><code>/help</code> — tampilkan bantuan bot.</li>
         </ul>
-        <p>Gunakan chat pribadi dengan bot. Penghapusan memerlukan kata <code>KONFIRMASI</code>.</p>
+        <p>Gunakan chat pribadi dengan bot. Penghapusan memerlukan kata <code>KONFIRMASI</code>. Perintah task lama tetap tersedia.</p>
     </article>
 </section>
 @endsection

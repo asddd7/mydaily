@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Http\Controllers\DailyTodoController;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 
@@ -26,9 +28,12 @@ class TelegramCommandService
             }
 
             $account = DB::table('telegram_accounts')->where('chat_id', $chatId)->first();
-            $reply = $account
-                ? $this->commands->executeForUser((int) $account->user_id, trim($body), '/start <kode>')
-                : $this->pairAccount($chatId, $username, trim($body));
+            if ($account) {
+                $reply = $this->runTelegramCommand((int) $account->user_id, trim($body));
+                $reply ??= $this->commands->executeForUser((int) $account->user_id, trim($body), '/start <kode>');
+            } else {
+                $reply = $this->pairAccount($chatId, $username, trim($body));
+            }
             if ($reply !== null) {
                 $reply = mb_substr($reply, 0, 4096);
             }
@@ -45,6 +50,263 @@ class TelegramCommandService
 
             return $reply;
         });
+    }
+
+    private function runTelegramCommand(int $userId, string $body): ?string
+    {
+        $body = preg_replace('/^\/([a-z_]+)@[a-z0-9_]+/i', '/$1', $body) ?? $body;
+
+        if (preg_match('/^\/(?:help|start)$/iu', $body)) {
+            return $this->helpMessage();
+        }
+        if (preg_match('/^\/todo(?:\s+(\d{4}-\d{2}-\d{2}))?$/iu', $body, $matches)) {
+            $date = isset($matches[1]) ? $this->validDate($matches[1]) : today()->toDateString();
+            return $date ? $this->listTodos($userId, $date) : 'Format tanggal tidak valid. Gunakan YYYY-MM-DD.';
+        }
+        if (preg_match('/^\/todo_add\s+(.+)$/isu', $body, $matches)) {
+            return $this->addTodo($userId, today()->toDateString(), $matches[1]);
+        }
+        if (preg_match('/^\/todo_add_date\s+(\d{4}-\d{2}-\d{2})\s+(.+)$/isu', $body, $matches)) {
+            $date = $this->validDate($matches[1]);
+            return $date ? $this->addTodo($userId, $date, $matches[2]) : 'Format tanggal tidak valid. Gunakan YYYY-MM-DD.';
+        }
+        if (preg_match('/^\/todo_done\s+(\d+)$/iu', $body, $matches)) {
+            return $this->setTodoCompleted($userId, (int) $matches[1], true);
+        }
+        if (preg_match('/^\/todo_undo\s+(\d+)$/iu', $body, $matches)) {
+            return $this->setTodoCompleted($userId, (int) $matches[1], false);
+        }
+        if (preg_match('/^\/todo_edit\s+(\d+)\s+(?:(satu|semua)\s+)?(.+)$/isu', $body, $matches)) {
+            $title = $this->normalizeTitle($matches[3]);
+            if ($title === '' || mb_strlen($title) > 255) {
+                return 'Judul to-do harus berisi 1-255 karakter.';
+            }
+            return $this->editTodo($userId, (int) $matches[1], $title, strtolower($matches[2] ?? 'semua'));
+        }
+        if (preg_match('/^\/todo_repeat\s+(\d+)\s+(\S+)$/iu', $body, $matches)) {
+            return $this->setTodoRecurrence($userId, (int) $matches[1], strtolower($matches[2]));
+        }
+        if (preg_match('/^\/todo_delete\s+(\d+)(?:\s+(satu|semua))?\s+KONFIRMASI$/iu', $body, $matches)) {
+            $scope = strtolower($matches[2] ?? 'satu');
+            return $this->deleteTodo($userId, (int) $matches[1], $scope);
+        }
+        if (preg_match('/^\/todo_delete\s+(\d+)(?:\s+(satu|semua))?$/iu', $body)) {
+            return 'Penghapusan perlu konfirmasi. Contoh: /todo_delete 12 satu KONFIRMASI atau /todo_delete 12 semua KONFIRMASI.';
+        }
+
+        return null;
+    }
+
+    private function listTodos(int $userId, string $date): string
+    {
+        DailyTodoController::materializeRecurring($userId, $date);
+        $todos = DB::table('daily_todos')
+            ->where('user_id', $userId)
+            ->whereDate('todo_date', $date)
+            ->where('is_deleted', false)
+            ->orderBy('id')
+            ->limit(30)
+            ->get(['id', 'title', 'is_completed', 'recurring_type', 'recurring_days', 'recurring_source_id']);
+        if ($todos->isEmpty()) {
+            return "To-do {$date}: belum ada to-do.\nGunakan /todo_add <judul> untuk menambahkan.";
+        }
+
+        $sourceIds = $todos->pluck('recurring_source_id')->filter()->unique();
+        $sources = DB::table('daily_todos')->where('user_id', $userId)->whereIn('id', $sourceIds)->get(['id', 'recurring_type', 'recurring_days'])->keyBy('id');
+        $lines = ["To-do {$date}:"];
+        foreach ($todos as $todo) {
+            $source = $todo->recurring_source_id !== null ? ($sources[$todo->recurring_source_id] ?? null) : $todo;
+            $repeat = $source?->recurring_type === 'weekly_custom'
+                ? ' ('.implode(', ', $this->weekdayLabels($source->recurring_days)).')'
+                : (($source?->recurring_type && $source->recurring_type !== 'none') ? ' (berulang '.$source->recurring_type.')' : '');
+            $mark = $todo->is_completed ? '[x]' : '[ ]';
+            $lines[] = "{$mark} TODO #{$todo->id} ".mb_substr($todo->title, 0, 120).$repeat;
+        }
+
+        $lines[] = '';
+        $lines[] = 'Gunakan /todo_done, /todo_edit, atau /todo_delete dengan ID di atas.';
+
+        return implode("\n", $lines);
+    }
+
+    private function addTodo(int $userId, string $date, string $title): string
+    {
+        $title = $this->normalizeTitle($title);
+        if ($title === '' || mb_strlen($title) > 255) {
+            return 'Judul to-do harus berisi 1-255 karakter.';
+        }
+
+        DB::table('daily_todos')->insert([
+            'user_id' => $userId,
+            'todo_date' => $date,
+            'title' => $title,
+            'recurring_type' => 'none',
+            'recurring_days' => null,
+            'is_completed' => false,
+            'is_deleted' => false,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        return "To-do ditambahkan untuk {$date}: {$title}";
+    }
+
+    private function setTodoCompleted(int $userId, int $todoId, bool $completed): string
+    {
+        $updated = DB::table('daily_todos')
+            ->where('id', $todoId)
+            ->where('user_id', $userId)
+            ->where('is_deleted', false)
+            ->update(['is_completed' => $completed, 'updated_at' => now()]);
+
+        return $updated
+            ? ($completed ? 'To-do ditandai selesai.' : 'To-do ditandai belum selesai.')
+            : 'To-do tidak ditemukan.';
+    }
+
+    private function editTodo(int $userId, int $todoId, string $title, string $scope): string
+    {
+        $todo = DB::table('daily_todos')->where('id', $todoId)->where('user_id', $userId)->where('is_deleted', false)->first();
+        if (!$todo) return 'To-do tidak ditemukan.';
+
+        $sourceId = $todo->recurring_source_id ?? $todo->id;
+        $source = DB::table('daily_todos')->where('id', $sourceId)->where('user_id', $userId)->first();
+        if (!$source) return 'To-do tidak ditemukan.';
+
+        if ($scope === 'semua' && ($source->recurring_type !== 'none' || $todo->recurring_source_id !== null)) {
+            DB::table('daily_todos')->where('id', $sourceId)->where('user_id', $userId)->update(['title' => $title, 'updated_at' => now()]);
+            DB::table('daily_todos')->where('recurring_source_id', $sourceId)->where('user_id', $userId)->update(['title' => $title, 'updated_at' => now()]);
+        } elseif ($scope === 'satu' && $todo->recurring_source_id === null && $source->recurring_type !== 'none') {
+            $newSourceId = DB::table('daily_todos')->insertGetId([
+                'user_id' => $userId,
+                'todo_date' => $source->todo_date,
+                'title' => $source->title,
+                'recurring_type' => $source->recurring_type,
+                'recurring_days' => $source->recurring_days,
+                'is_deleted' => true,
+                'is_completed' => false,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+            DB::table('daily_todos')->where('recurring_source_id', $sourceId)->where('user_id', $userId)->update(['recurring_source_id' => $newSourceId]);
+            DB::table('daily_todos')->where('id', $todoId)->where('user_id', $userId)->update([
+                'title' => $title,
+                'recurring_type' => 'none',
+                'recurring_days' => null,
+                'updated_at' => now(),
+            ]);
+        } else {
+            DB::table('daily_todos')->where('id', $todoId)->where('user_id', $userId)->update(['title' => $title, 'updated_at' => now()]);
+        }
+
+        return $scope === 'semua' ? 'To-do berhasil diubah pada seluruh rangkaian.' : 'To-do berhasil diubah.';
+    }
+
+    private function setTodoRecurrence(int $userId, int $todoId, string $pattern): string
+    {
+        $todo = DB::table('daily_todos')->where('id', $todoId)->where('user_id', $userId)->where('is_deleted', false)->first();
+        if (!$todo) return 'To-do tidak ditemukan.';
+
+        $type = $pattern;
+        $days = null;
+        if (str_starts_with($pattern, 'days:')) {
+            $days = $this->parseWeekdays(substr($pattern, 5));
+            if ($days === null) return 'Hari tidak valid. Contoh: /todo_repeat 12 days:senin,rabu.';
+            $type = 'weekly_custom';
+        }
+        if (!in_array($type, ['none', 'daily', 'weekly', 'monthly', 'yearly', 'weekly_custom'], true)) {
+            return 'Pola tidak dikenal. Gunakan none, daily, weekly, monthly, yearly, atau days:senin,rabu.';
+        }
+        if ($type === 'weekly_custom' && $days === null) return 'Gunakan pola days:senin,rabu untuk memilih hari tertentu.';
+
+        $sourceId = $todo->recurring_source_id ?? $todo->id;
+        DB::table('daily_todos')->where('id', $sourceId)->where('user_id', $userId)->update([
+            'recurring_type' => $type,
+            'recurring_days' => $days ? implode(',', $days) : null,
+            'updated_at' => now(),
+        ]);
+
+        return $type === 'none' ? 'Pengulangan to-do dihentikan.' : 'Pola pengulangan to-do berhasil diperbarui.';
+    }
+
+    private function deleteTodo(int $userId, int $todoId, string $scope): string
+    {
+        if (!in_array($scope, ['satu', 'semua'], true)) return 'Pilih jangkauan satu atau semua.';
+        $todo = DB::table('daily_todos')->where('id', $todoId)->where('user_id', $userId)->where('is_deleted', false)->first();
+        if (!$todo) return 'To-do tidak ditemukan.';
+
+        $sourceId = $todo->recurring_source_id ?? $todo->id;
+        $source = DB::table('daily_todos')->where('id', $sourceId)->where('user_id', $userId)->first();
+        $hasSeries = $source && ($source->recurring_type !== 'none' || $todo->recurring_source_id !== null);
+        if ($scope === 'semua' && $hasSeries) {
+            DB::table('daily_todos')->where('recurring_source_id', $sourceId)->where('user_id', $userId)->delete();
+            DB::table('daily_todos')->where('id', $sourceId)->where('user_id', $userId)->delete();
+        } elseif ($source && $source->recurring_type !== 'none') {
+            DB::table('daily_todos')->where('id', $todoId)->where('user_id', $userId)->update(['is_deleted' => true, 'updated_at' => now()]);
+        } elseif ($todo->recurring_source_id !== null) {
+            DB::table('daily_todos')->where('id', $todoId)->where('user_id', $userId)->update(['is_deleted' => true, 'updated_at' => now()]);
+        } else {
+            DB::table('daily_todos')->where('id', $todoId)->where('user_id', $userId)->delete();
+        }
+
+        return $scope === 'semua' ? 'Seluruh rangkaian to-do berhasil dihapus.' : 'To-do berhasil dihapus.';
+    }
+
+    private function validDate(string $date): ?string
+    {
+        try {
+            $parsed = Carbon::createFromFormat('!Y-m-d', $date);
+        } catch (\Throwable) {
+            return null;
+        }
+
+        return $parsed && $parsed->format('Y-m-d') === $date ? $date : null;
+    }
+
+    private function normalizeTitle(string $title): string
+    {
+        return trim((string) preg_replace('/\s+/u', ' ', $title));
+    }
+
+    /** @return array<int, int>|null */
+    private function parseWeekdays(string $value): ?array
+    {
+        $mapping = [
+            'senin' => 1, 'selasa' => 2, 'rabu' => 3, 'kamis' => 4, 'jumat' => 5, 'sabtu' => 6, 'minggu' => 0,
+            'mon' => 1, 'tue' => 2, 'wed' => 3, 'thu' => 4, 'fri' => 5, 'sat' => 6, 'sun' => 0,
+        ];
+        $days = [];
+        foreach (explode(',', mb_strtolower($value)) as $day) {
+            $day = trim($day);
+            if (!array_key_exists($day, $mapping)) return null;
+            $days[] = $mapping[$day];
+        }
+
+        return $days === [] ? null : array_values(array_unique($days));
+    }
+
+    /** @return array<int, string> */
+    private function weekdayLabels(?string $days): array
+    {
+        $labels = [0 => 'Minggu', 1 => 'Senin', 2 => 'Selasa', 3 => 'Rabu', 4 => 'Kamis', 5 => 'Jumat', 6 => 'Sabtu'];
+        return array_map(static fn (string $day): string => $labels[(int) $day] ?? $day, explode(',', (string) $days));
+    }
+
+    private function helpMessage(): string
+    {
+        return implode("\n", [
+            'Perintah to-do Telegram:',
+            '/todo — daftar to-do hari ini.',
+            '/todo YYYY-MM-DD — daftar to-do pada tanggal pilihan.',
+            '/todo_add <judul> — tambah to-do hari ini.',
+            '/todo_add_date YYYY-MM-DD <judul> — tambah to-do pada tanggal pilihan.',
+            '/todo_done <id> dan /todo_undo <id> — ubah status.',
+            '/todo_edit <id> [satu|semua] <judul> — edit to-do.',
+            '/todo_repeat <id> <none|daily|weekly|monthly|yearly|days:senin,rabu> — atur pengulangan.',
+            '/todo_delete <id> [satu|semua] KONFIRMASI — hapus to-do.',
+            '',
+            'Perintah task lama tetap tersedia. Gunakan BANTUAN untuk daftar lengkap.',
+        ]);
     }
 
     public function clearReply(int|string $updateId, int|string $userId): bool
