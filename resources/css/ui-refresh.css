@@ -1,0 +1,188 @@
+/* Shared app shell: keep navigation and page spacing consistent. */
+:root {
+    --ui-header-height: var(--header-h, 68px);
+    --ui-ink: #1e293b;
+    --ui-muted: #64748b;
+    --ui-line: #e2e8f0;
+}
+
+body {
+    padding-top: var(--ui-header-height);
+    background: #f5f7fb;
+    color: var(--ui-ink);
+}
+
+.app-topbar {
+    position: fixed;
+    inset: 0 0 auto;
+    z-index: 10001;
+    min-height: var(--ui-header-height);
+    padding: 0 22px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    border-bottom: 1px solid var(--ui-line);
+    background: #fff;
+    box-shadow: 0 2px 12px rgba(15, 23, 42, .045);
+}
+
+.app-topbar-logo {
+    margin-right: auto;
+    color: #1e3a8a;
+    font-size: 15px;
+    font-weight: 800;
+    letter-spacing: .08em;
+}
+
+.app-topbar-welcome {
+    color: var(--ui-muted);
+    font-size: 12px;
+}
+
+.app-topbar-welcome strong { color: var(--ui-ink); }
+
+.app-topbar .toggle-btn {
+    display: inline-flex;
+    width: 38px;
+    height: 38px;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--ui-line);
+    border-radius: 11px;
+    color: #334155;
+    font-size: 19px;
+}
+
+.app-topbar .toggle-btn:hover { background: #f8fafc; }
+
+.app-topbar .floating-clock {
+    position: static;
+    z-index: auto;
+    padding: 8px 10px;
+    border: 1px solid var(--ui-line);
+    border-radius: 10px;
+    background: #f8fafc;
+    box-shadow: none;
+    color: #334155;
+    font-size: 12px;
+}
+
+.app-topbar .app-topbar-notifications {
+    display: grid;
+    width: 38px;
+    height: 38px;
+    place-items: center;
+    border: 1px solid var(--ui-line);
+    border-radius: 11px;
+    background: #fff;
+    color: #334155;
+}
+
+.app-topbar .app-topbar-notifications:hover { background: #f8fafc; }
+
+.app-topbar .logout {
+    min-height: 36px;
+    margin: 0;
+    padding: 0 12px;
+    border: 1px solid var(--ui-line);
+    border-radius: 10px;
+    background: #f8fafc;
+    color: #334155;
+    font-size: 12px;
+}
+
+.app-topbar .logout:hover { background: #f1f5f9; box-shadow: none; }
+
+.sidebar {
+    top: var(--ui-header-height);
+    height: calc(100vh - var(--ui-header-height));
+    border-right: 1px solid var(--ui-line);
+    background: #fff;
+    box-shadow: 2px 0 12px rgba(15, 23, 42, .025);
+}
+
+.sidebar-logo { color: #1e3a8a; }
+.sidebar a { min-height: 44px; border: 1px solid transparent; }
+.sidebar a:hover { background: #f5f7fb; color: #1e3a8a; }
+.sidebar a.active {
+    border-color: #dbeafe;
+    background: #eff6ff;
+    color: #1d4ed8;
+    box-shadow: inset 3px 0 #2563eb;
+}
+.sidebar a.active i { color: #2563eb; }
+.sidebar a.active::before { display: none; }
+
+.content {
+    padding: 24px clamp(16px, 2.5vw, 34px) 30px;
+    gap: 20px;
+}
+
+.page-title,
+.content > h1 { color: #172033; }
+
+.card,
+.stat-card,
+.money-card {
+    border-color: #e7ecf3;
+    background: #fff;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, .045);
+}
+
+.card { border-radius: 16px; }
+.card:hover { box-shadow: 0 12px 28px rgba(15, 23, 42, .075); transform: translateY(-2px); }
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+    outline: 3px solid rgba(37, 99, 235, .28);
+    outline-offset: 2px;
+}
+
+@media (max-width: 768px) {
+    .app-topbar {
+        left: 0;
+        min-height: var(--ui-header-height);
+        padding: 0 10px;
+        gap: 7px;
+    }
+
+    .app-topbar .toggle-btn {
+        display: inline-flex;
+        flex: 0 0 36px;
+        width: 36px;
+        height: 36px;
+        padding: 0;
+    }
+
+    .app-topbar-logo { font-size: 13px; }
+    .app-topbar-welcome,
+    .app-topbar .floating-clock { display: none; }
+    .app-topbar .app-topbar-notifications { flex: 0 0 34px; width: 34px; height: 34px; }
+    .app-topbar .app-install-btn { flex: 0 0 34px; width: 34px; min-width: 34px; height: 34px; min-height: 34px; padding: 0; }
+    .app-topbar .app-install-text { display: none; }
+    .app-topbar form { margin: 0; }
+    .app-topbar .logout { min-height: 34px; padding: 0 9px; font-size: 11px; }
+
+    .sidebar {
+        top: var(--ui-header-height);
+        width: min(280px, 86vw);
+        height: calc(100dvh - var(--ui-header-height));
+        z-index: 10000;
+    }
+
+    .content { margin-left: 0 !important; width: 100% !important; padding: 16px 13px 24px; gap: 16px; }
+    .card:hover { transform: none; }
+}
+
+@media (max-width: 360px) {
+    .app-topbar { gap: 5px; padding-inline: 7px; }
+    .app-topbar-logo { font-size: 12px; }
+    .app-topbar .app-install-btn { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .app-topbar, .sidebar, .content, .card, .app-topbar button { transition: none !important; }
+}

@@ -15,7 +15,7 @@
     <link rel="manifest" href="{{ app()->environment('local') ? route('pwa.manifest') : '/manifest.php?v=4' }}">
     <link rel="apple-touch-icon" href="/icons/icon-192.png">
     <title>@yield('title', 'MyDaily')</title>
-    @vite(['resources/css/style.css', 'resources/css/app.css', 'resources/js/page-loader.js', 'resources/js/push-notifications.js', 'resources/js/telegram-sync.js', 'resources/js/pwa-install.js'])
+    @vite(['resources/css/style.css', 'resources/css/app.css', 'resources/css/ui-refresh.css', 'resources/js/page-loader.js', 'resources/js/push-notifications.js', 'resources/js/telegram-sync.js', 'resources/js/pwa-install.js'])
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
     @stack('styles')
 </head>
