@@ -101,6 +101,10 @@ if (enableButton && disableButton && status && firebaseConfig && pushConfig) {
     };
 
     const run = async () => {
+        // Cloudflare also delivers Telegram reminders while the browser is
+        // closed, so keep the worker snapshot current even without FCM opt-in.
+        void syncExistingReminders();
+
         if (!hasFirebaseConfig) {
             enableButton.disabled = true;
             updateStatus('Firebase belum dikonfigurasi oleh administrator.');

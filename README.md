@@ -142,8 +142,9 @@ To deploy the Worker:
    signed by the shared secret; never expose that secret in frontend code.
 
 The Worker checks due reminders once per minute. Its D1 table
-`task_reminder_deliveries` records successful sends, and
-`task_reminders.completed_at` indicates that all current devices were handled.
+`task_reminder_deliveries` records successful device sends, and
+`task_reminders.completed_at` indicates that all registered devices and the
+linked Telegram chat were handled.
 InfinityFree's cron feature and its browser security challenge make a third-
 party cron call to the Laravel endpoint unreliable. On another host, the
 Laravel endpoint `/notifications/cron/due-tasks` still accepts POST requests
@@ -153,12 +154,23 @@ The same Worker can receive Telegram updates at `/telegram/webhook` and queue
 them in D1, so it does not need to call InfinityFree. Re-run
 `cloudflare/push-worker/schema.sql` in the existing D1 database to add the
 Telegram queue table; the SQL is safe to run alongside the existing push
-tables. Add Worker secrets `TELEGRAM_BOT_TOKEN` (the active bot token) and
+tables. Apply the additive Worker migration for Telegram push delivery:
+
+```sh
+npx wrangler d1 migrations apply mydaily-reminders --remote --config cloudflare/push-worker/wrangler.toml
+```
+
+The Worker sends task reminders and a daily task/to-do summary to linked
+Telegram chats from its Cron Trigger, even when MyDaily is closed. Open MyDaily
+after changing tasks or linking Telegram so the signed browser snapshot can
+refresh in D1. Incoming Telegram POST updates still wait in the existing queue
+until MyDaily is opened and processes them. Add Worker secrets
+`TELEGRAM_BOT_TOKEN` (the active bot token) and
 `TELEGRAM_WEBHOOK_SECRET` (the same value as Laravel's setting), then deploy
 the updated Worker. Keep the existing `SYNC_SECRET` unchanged; Laravel uses it
 to sign short-lived, per-user browser tickets.
-There is no need to export MyDaily task data into D1: MySQL remains the source
-of truth, and D1 only holds temporary Telegram queue entries.
+MySQL remains the source of truth. D1 stores the current reminder snapshot,
+delivery markers, and temporary Telegram queue entries.
 
 Build the latest frontend assets with `npm run build`, then upload the changed
 Laravel files and the complete `public/build` directory to InfinityFree.

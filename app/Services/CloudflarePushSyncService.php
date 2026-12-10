@@ -13,7 +13,7 @@ class CloudflarePushSyncService
      * to send directly to Cloudflare. InfinityFree blocks PHP connections to
      * Cloudflare Workers, so this service must not make outbound HTTP calls.
      *
-     * @return array{user_id: string, reminders: array<int, array<string, string>>, devices: array<int, array<string, string>>}
+     * @return array{user_id: string, telegram_chat_id: ?string, reminders: array<int, array<string, string>>, devices: array<int, array<string, string>>}
      */
     public function snapshotForUser(int|string $userId): array
     {
@@ -29,7 +29,7 @@ class CloudflarePushSyncService
             ->where('user_id', $userId)
             ->whereNull('parent_id')
             ->where('selesai', 0)
-            ->whereDate('deadline', '<=', $through)
+            ->whereBetween('deadline', [today()->toDateString(), $through])
             ->orderBy('deadline')
             ->limit(100)
             ->get(['id', 'nama_tugas as title', 'deadline']);
@@ -42,12 +42,28 @@ class CloudflarePushSyncService
             ->orderBy('tanggal')
             ->limit(100)
             ->get(['id', 'title', 'tanggal']);
+        foreach (range(0, 7) as $offset) {
+            \App\Http\Controllers\DailyTodoController::materializeRecurring(
+                $userId,
+                now()->startOfDay()->addDays($offset)->toDateString(),
+            );
+        }
+        $dailyTodos = DB::table('daily_todos')
+            ->where('user_id', $userId)
+            ->where('is_completed', false)
+            ->where('is_deleted', false)
+            ->whereBetween('todo_date', [today()->toDateString(), $through])
+            ->orderBy('todo_date')
+            ->orderBy('id')
+            ->limit(100)
+            ->get(['id', 'title', 'todo_date']);
         $devices = DB::table('push_subscriptions')
             ->where('user_id', $userId)
             ->get(['token', 'token_hash']);
 
         return [
             'user_id' => (string) $userId,
+            'telegram_chat_id' => DB::table('telegram_accounts')->where('user_id', $userId)->value('chat_id'),
             'reminders' => $reminders->map(fn ($task): array => [
                 'task_id' => (string) $task->id,
                 'title' => $task->nama_tugas,
@@ -70,6 +86,17 @@ class CloudflarePushSyncService
                     'due_date' => (string) $mark->tanggal,
                     'target_url' => '/calendar',
                 ])->all(),
+                ...$dailyTodos->map(fn ($todo): array => [
+                    'type' => 'todo',
+                    'id' => (string) $todo->id,
+                    'title' => (string) $todo->title,
+                    'due_date' => (string) $todo->todo_date,
+                    'target_url' => route('tasks.index', [
+                        'view' => 'todos',
+                        'todo_date' => $todo->todo_date,
+                        'todo_week' => Carbon::parse($todo->todo_date)->startOfWeek(Carbon::MONDAY)->toDateString(),
+                    ], absolute: false).'#todo-item-'.$todo->id,
+                ])->all(),
             ],
             'devices' => $devices->map(fn ($device): array => [
                 'token' => $device->token,
@@ -90,6 +117,7 @@ class CloudflarePushSyncService
         $payload = $encode(json_encode([
             'sub' => (string) $userId,
             'aud' => 'mydaily-push-sync',
+            'telegram_chat_id' => DB::table('telegram_accounts')->where('user_id', $userId)->value('chat_id'),
             'exp' => now()->timestamp + 300,
         ], JSON_THROW_ON_ERROR));
         $unsigned = $header.'.'.$payload;

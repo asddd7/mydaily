@@ -68,3 +68,15 @@ CREATE INDEX IF NOT EXISTS telegram_pending_received_idx
 
 CREATE INDEX IF NOT EXISTS telegram_pending_pairing_idx
     ON telegram_pending_updates(pairing_code_hmac, processed_at, received_at);
+
+CREATE TABLE IF NOT EXISTS telegram_notification_deliveries (
+    user_id TEXT NOT NULL,
+    notification_type TEXT NOT NULL,
+    item_id TEXT NOT NULL,
+    delivery_key TEXT NOT NULL,
+    sent_at TEXT NOT NULL,
+    PRIMARY KEY (user_id, notification_type, item_id, delivery_key)
+);
+
+CREATE INDEX IF NOT EXISTS telegram_notification_deliveries_sent_idx
+    ON telegram_notification_deliveries(sent_at);

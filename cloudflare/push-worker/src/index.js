@@ -103,7 +103,7 @@ async function authorize(request, env) {
     return secret.length >= 32 && supplied === `Bearer ${secret}`;
 }
 
-async function verifyBrowserTicket(request, env, expectedUserId) {
+async function verifyBrowserTicket(request, env, expectedUserId, expectedTelegramChatId) {
     const authorization = request.headers.get('authorization') || '';
     const ticket = authorization.startsWith('Bearer ') ? authorization.slice(7) : '';
     const parts = ticket.split('.');
@@ -129,7 +129,8 @@ async function verifyBrowserTicket(request, env, expectedUserId) {
         return header.alg === 'HS256'
             && claims.aud === 'mydaily-push-sync'
             && Number(claims.exp) > Math.floor(Date.now() / 1000)
-            && String(claims.sub) === String(expectedUserId);
+            && String(claims.sub) === String(expectedUserId)
+            && (claims.telegram_chat_id ?? null) === expectedTelegramChatId;
     } catch {
         return false;
     }
@@ -217,7 +218,11 @@ async function syncSnapshot(request, env, corsOrigin = appOrigin) {
     }
 
     const userId = String(data.user_id);
-    if (!await verifyBrowserTicket(request, env, userId)) return json({ error: 'Unauthorized' }, 401, corsOrigin);
+    const telegramChatId = typeof data.telegram_chat_id === 'string'
+        && /^-?\d{1,32}$/.test(data.telegram_chat_id)
+        ? data.telegram_chat_id
+        : null;
+    if (!await verifyBrowserTicket(request, env, userId, telegramChatId)) return json({ error: 'Unauthorized' }, 401, corsOrigin);
 
     const validReminders = data.reminders.filter(reminder =>
         reminder.task_id && reminder.title && reminder.reminder_at && reminder.target_url,
@@ -242,6 +247,10 @@ async function syncSnapshot(request, env, corsOrigin = appOrigin) {
         const taskId = String(row.task_id);
         if (!taskIds.has(taskId)) {
             deletions.push(env.DB.prepare('DELETE FROM task_reminder_deliveries WHERE task_id = ?').bind(taskId));
+            deletions.push(env.DB.prepare(`
+                DELETE FROM telegram_notification_deliveries
+                WHERE user_id = ? AND notification_type = 'task_reminder' AND item_id = ?
+            `).bind(userId, taskId));
             deletions.push(env.DB.prepare('DELETE FROM task_reminders WHERE task_id = ? AND user_id = ?').bind(taskId, userId));
         }
     }
@@ -264,6 +273,10 @@ async function syncSnapshot(request, env, corsOrigin = appOrigin) {
         if (current && (String(current.reminder_at) !== String(reminder.reminder_at)
             || String(current.repeat_type || 'once') !== String(reminder.repeat_type))) {
             upserts.push(env.DB.prepare('DELETE FROM task_reminder_deliveries WHERE task_id = ?').bind(taskId));
+            upserts.push(env.DB.prepare(`
+                DELETE FROM telegram_notification_deliveries
+                WHERE user_id = ? AND notification_type = 'task_reminder' AND item_id = ?
+            `).bind(userId, taskId));
         }
         upserts.push(env.DB.prepare(`
             INSERT INTO task_reminders (task_id, user_id, title, reminder_at, repeat_type, target_url, completed_at, updated_at)
@@ -296,9 +309,9 @@ async function syncSnapshot(request, env, corsOrigin = appOrigin) {
     }
 
     const dailyItems = (data.daily_items || []).filter(item =>
-        item && ['task', 'mark'].includes(item.type) && item.id && item.title
+        item && ['task', 'mark', 'todo'].includes(item.type) && item.id && item.title
         && /^\d{4}-\d{2}-\d{2}$/.test(String(item.due_date)) && item.target_url,
-    ).slice(0, 200).map(item => ({
+    ).slice(0, 300).map(item => ({
         type: String(item.type),
         id: String(item.id),
         title: String(item.title).slice(0, 160),
@@ -306,12 +319,13 @@ async function syncSnapshot(request, env, corsOrigin = appOrigin) {
         target_url: String(item.target_url).startsWith('/') ? String(item.target_url) : '/',
     }));
     upserts.push(env.DB.prepare(`
-        INSERT INTO daily_digest_snapshots (user_id, items_json, updated_at)
-        VALUES (?, ?, ?)
+        INSERT INTO daily_digest_snapshots (user_id, items_json, telegram_chat_id, updated_at)
+        VALUES (?, ?, ?, ?)
         ON CONFLICT(user_id) DO UPDATE SET
             items_json = excluded.items_json,
+            telegram_chat_id = excluded.telegram_chat_id,
             updated_at = excluded.updated_at
-    `).bind(userId, JSON.stringify(dailyItems), new Date().toISOString()));
+    `).bind(userId, JSON.stringify(dailyItems), telegramChatId, new Date().toISOString()));
 
     for (let offset = 0; offset < upserts.length; offset += 40) {
         await env.DB.batch(upserts.slice(offset, offset + 40));
@@ -354,9 +368,11 @@ async function sendReminder(env, reminder, device) {
 async function sendDailyDigest(env, userId, items, device) {
     const taskCount = items.filter(item => item.type === 'task').length;
     const markCount = items.filter(item => item.type === 'mark').length;
+    const todoCount = items.filter(item => item.type === 'todo').length;
     const first = items.slice(0, 2).map(item => item.title).join(', ');
     const parts = [];
     if (taskCount) parts.push(`${taskCount} tugas`);
+    if (todoCount) parts.push(`${todoCount} to-do`);
     if (markCount) parts.push(`${markCount} penanda`);
     const body = `Ada ${parts.join(' dan ')} aktif${first ? `. Berikutnya: ${first}` : ''}.`;
     const accessToken = await getFcmAccessToken(env);
@@ -382,6 +398,36 @@ async function sendDailyDigest(env, userId, items, device) {
     return 'failed';
 }
 
+async function sendTelegramMessage(env, chatId, text) {
+    if (!env.TELEGRAM_BOT_TOKEN || !chatId) return 'skipped';
+    const response = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ chat_id: chatId, text: text.slice(0, 4096), disable_web_page_preview: true }),
+    });
+    const result = await response.json().catch(() => ({}));
+    return response.ok && result?.ok ? 'sent' : 'failed';
+}
+
+async function sendTelegramOnce(env, userId, type, itemId, deliveryKey, chatId, text) {
+    if (!chatId) return 'skipped';
+    const existing = await env.DB.prepare(`
+        SELECT 1 FROM telegram_notification_deliveries
+        WHERE user_id = ? AND notification_type = ? AND item_id = ? AND delivery_key = ?
+        LIMIT 1
+    `).bind(String(userId), type, String(itemId), String(deliveryKey)).first();
+    if (existing) return 'skipped';
+
+    const result = await sendTelegramMessage(env, chatId, text);
+    if (result !== 'sent') return result;
+    await env.DB.prepare(`
+        INSERT OR IGNORE INTO telegram_notification_deliveries
+            (user_id, notification_type, item_id, delivery_key, sent_at)
+        VALUES (?, ?, ?, ?, ?)
+    `).bind(String(userId), type, String(itemId), String(deliveryKey), new Date().toISOString()).run();
+    return 'sent';
+}
+
 function jakartaClock(date) {
     const parts = new Intl.DateTimeFormat('en-CA', {
         timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit',
@@ -400,18 +446,51 @@ async function runDailyDigests(env, now) {
     `).bind(`${clock.year}-${clock.month}-${clock.day}`).run();
 
     const { results: snapshots } = await env.DB.prepare(`
-        SELECT user_id, items_json FROM daily_digest_snapshots
-        WHERE updated_at >= ?
+        SELECT user_id, items_json, telegram_chat_id FROM daily_digest_snapshots
+        WHERE updated_at >= ? OR telegram_chat_id IS NOT NULL
         ORDER BY updated_at DESC
         LIMIT 500
     `).bind(new Date(now.getTime() - 45 * 86_400_000).toISOString()).all();
 
     let sent = 0;
     let failed = 0;
+    let telegramSent = 0;
+    let telegramFailed = 0;
     for (const snapshot of snapshots) {
         let items;
         try { items = JSON.parse(snapshot.items_json); } catch { continue; }
         if (!Array.isArray(items) || items.length === 0) continue;
+
+        const todaysItems = items.filter(item =>
+            ['task', 'todo'].includes(item.type) && item.due_date === `${clock.year}-${clock.month}-${clock.day}`,
+        );
+        if (snapshot.telegram_chat_id && todaysItems.length > 0) {
+            const taskItems = todaysItems.filter(item => item.type === 'task');
+            const todoItems = todaysItems.filter(item => item.type === 'todo');
+            const lines = [`Pengingat MyDaily hari ini (${clock.day}-${clock.month}-${clock.year})`];
+            for (const item of [...taskItems, ...todoItems].slice(0, 35)) {
+                const command = item.type === 'todo' ? '/todo_done' : '/task_done';
+                lines.push(`• ${item.type === 'todo' ? 'To-do' : 'Task'} #${item.id}: ${item.title} — ${command} ${item.id}`);
+            }
+            if (todaysItems.length > 35) lines.push(`... dan ${todaysItems.length - 35} item lainnya.`);
+            try {
+                const outcome = await sendTelegramOnce(
+                    env,
+                    snapshot.user_id,
+                    'daily_digest',
+                    'daily',
+                    `${clock.year}-${clock.month}-${clock.day}`,
+                    snapshot.telegram_chat_id,
+                    lines.join('\n'),
+                );
+                if (outcome === 'sent') telegramSent++;
+                else if (outcome === 'failed') telegramFailed++;
+            } catch (error) {
+                console.error('Telegram daily notification failed', snapshot.user_id, error?.message || 'unknown');
+                telegramFailed++;
+            }
+        }
+
         const { results: devices } = await env.DB.prepare(
             'SELECT token_hash, token FROM push_devices WHERE user_id = ? LIMIT 20',
         ).bind(snapshot.user_id).all();
@@ -441,7 +520,7 @@ async function runDailyDigests(env, now) {
             }
         }
     }
-    return { sent, failed };
+    return { sent, failed, telegram_sent: telegramSent, telegram_failed: telegramFailed };
 }
 
 function dueOccurrenceAt(reminder, now) {
@@ -473,9 +552,15 @@ async function runScheduledReminders(env) {
 
     let sent = 0;
     let failed = 0;
+    let telegramSent = 0;
+    let telegramFailed = 0;
     for (const reminder of reminders) {
         const occurrenceAt = dueOccurrenceAt(reminder, now);
         if (!occurrenceAt) continue;
+        const snapshot = await env.DB.prepare(
+            'SELECT telegram_chat_id FROM daily_digest_snapshots WHERE user_id = ? LIMIT 1',
+        ).bind(reminder.user_id).first();
+        const telegramChatId = snapshot?.telegram_chat_id || null;
         const { results: devices } = await env.DB.prepare(
             'SELECT token_hash, token FROM push_devices WHERE user_id = ? LIMIT 20',
         ).bind(reminder.user_id).all();
@@ -507,21 +592,42 @@ async function runScheduledReminders(env) {
             }
         }
 
-        if (reminder.repeat_type === 'once' && devices.length === 0) {
+        let telegramDelivered = !telegramChatId;
+        if (telegramChatId) {
+            try {
+                const outcome = await sendTelegramOnce(
+                    env,
+                    reminder.user_id,
+                    'task_reminder',
+                    reminder.task_id,
+                    occurrenceAt,
+                    telegramChatId,
+                    `⏰ Pengingat task MyDaily\n${reminder.title}\nSelesaikan lewat /task_done ${reminder.task_id}.`,
+                );
+                telegramDelivered = outcome === 'sent' || outcome === 'skipped';
+                if (outcome === 'sent') telegramSent++;
+                else if (outcome === 'failed') telegramFailed++;
+            } catch (error) {
+                console.error('Telegram task reminder failed', reminder.task_id, error?.message || 'unknown');
+                telegramFailed++;
+            }
+        }
+
+        if (reminder.repeat_type === 'once' && devices.length === 0 && telegramDelivered) {
             await env.DB.prepare('UPDATE task_reminders SET completed_at = ? WHERE task_id = ?')
                 .bind(new Date().toISOString(), reminder.task_id).run();
         } else if (reminder.repeat_type === 'once') {
             const { count } = await env.DB.prepare(
                 'SELECT COUNT(*) AS count FROM task_reminder_deliveries WHERE task_id = ? AND reminder_at = ?',
             ).bind(reminder.task_id, occurrenceAt).first();
-            if (Number(count) >= devices.length) {
+            if (Number(count) >= devices.length && telegramDelivered) {
                 await env.DB.prepare('UPDATE task_reminders SET completed_at = ? WHERE task_id = ?')
                     .bind(new Date().toISOString(), reminder.task_id).run();
             }
         }
     }
 
-    return { checked: reminders.length, sent, failed };
+    return { checked: reminders.length, sent, failed, telegram_sent: telegramSent, telegram_failed: telegramFailed };
 }
 
 async function receiveTelegramUpdate(request, env, origin) {
