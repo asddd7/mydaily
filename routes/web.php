@@ -58,6 +58,9 @@ Route::post('/settings/telegram/link-code', [TelegramSettingsController::class, 
     ->name('telegram.link-code');
 Route::delete('/settings/telegram/link', [TelegramSettingsController::class, 'unlink'])
     ->name('telegram.unlink');
+Route::post('/settings/telegram/test-notification', [TelegramSettingsController::class, 'testNotification'])
+    ->middleware('throttle:3,1')
+    ->name('telegram.test-notification');
 Route::post('/settings/telegram/webhook', [TelegramSettingsController::class, 'registerWebhook'])
     ->name('telegram.register-webhook');
 Route::post('/settings/telegram/sync-context', [TelegramSyncController::class, 'context'])

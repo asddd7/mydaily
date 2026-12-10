@@ -33,6 +33,16 @@
                     <p>{{ $account->telegram_username ? '@'.$account->telegram_username : 'Chat ID '.$account->chat_id }}</p>
                 </div>
             </div>
+            @if ($workerConfigured)
+                <div class="telegram-test-notification">
+                    <button class="whatsapp-button" type="button" data-telegram-test-button data-context-url="{{ route('telegram.test-notification') }}">
+                        <i class="fa-solid fa-paper-plane" aria-hidden="true"></i> Kirim tes notifikasi
+                    </button>
+                    <p role="status" aria-live="polite" data-telegram-test-status></p>
+                </div>
+            @else
+                <small>Notifikasi uji memerlukan Cloudflare Worker yang sudah dikonfigurasi.</small>
+            @endif
             <form method="post" action="{{ route('telegram.unlink') }}" onsubmit="return confirm('Putuskan Telegram dari akun ini?')">
                 @csrf
                 @method('delete')
@@ -106,3 +116,7 @@
     </article>
 </section>
 @endsection
+
+@push('scripts')
+    @vite('resources/js/telegram-test-notification.js')
+@endpush

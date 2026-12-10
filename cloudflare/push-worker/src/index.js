@@ -894,6 +894,25 @@ async function completeTelegramUpdate(request, env, origin) {
     return json({ completed: true }, 200, origin);
 }
 
+async function sendTelegramTestNotification(request, env, origin) {
+    const claims = await verifyTelegramTicket(request, env);
+    if (!claims) return json({ error: 'Unauthorized' }, 401, origin);
+    if (!claims.chat_id) return json({ error: 'Telegram account is not linked' }, 403, origin);
+
+    try {
+        const result = await sendTelegramMessage(
+            env,
+            claims.chat_id,
+            '✅ Notifikasi uji MyDaily berhasil. Notifikasi task dan to-do akan dikirim ke chat ini.',
+        );
+        if (result !== 'sent') return json({ error: 'Telegram gagal mengirim notifikasi uji' }, 502, origin);
+        return json({ sent: true }, 200, origin);
+    } catch (error) {
+        console.error('Telegram test notification failed', error?.message || 'unknown');
+        return json({ error: 'Telegram gagal mengirim notifikasi uji' }, 502, origin);
+    }
+}
+
 async function cleanupTelegramUpdates(env) {
     const cutoff = Math.floor(Date.now() / 1000) - 7 * 24 * 60 * 60;
     await env.DB.prepare('DELETE FROM telegram_pending_updates WHERE received_at < ?')
@@ -931,6 +950,9 @@ export default {
         }
         if (url.pathname === '/telegram/complete' && request.method === 'POST') {
             return completeTelegramUpdate(request, env, corsOrigin);
+        }
+        if (url.pathname === '/telegram/test-notification' && request.method === 'POST') {
+            return sendTelegramTestNotification(request, env, corsOrigin);
         }
         if (url.pathname === '/sync/task' && request.method === 'POST') {
             return syncTask(request, env, null, corsOrigin);

@@ -38,3 +38,22 @@
     color: #425168;
     font-size: 12px;
 }
+
+.telegram-test-notification {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px 14px;
+    margin: 14px 0;
+}
+
+.telegram-test-notification p {
+    margin: 0;
+    color: #526175;
+    font-size: 12px;
+}
+
+.telegram-test-notification button:disabled {
+    cursor: wait;
+    opacity: .65;
+}

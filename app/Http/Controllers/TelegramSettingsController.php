@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Services\TelegramBotApiService;
+use App\Services\TelegramBrowserSyncService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -84,6 +86,30 @@ class TelegramSettingsController extends Controller
             ->delete();
 
         return redirect()->route('telegram.settings')->with('status', 'Chat Telegram berhasil diputuskan dari akun MyDaily.');
+    }
+
+    public function testNotification(Request $request, TelegramBrowserSyncService $sync): JsonResponse
+    {
+        $userId = $request->attributes->get('currentUser')->id;
+        $account = DB::table('telegram_accounts')->where('user_id', $userId)->first();
+        abort_unless($account?->chat_id, 422, 'Tautkan akun Telegram terlebih dahulu.');
+
+        try {
+            $context = $sync->contextForUser($userId);
+            abort_unless($context['enabled'] ?? false, 503, 'Cloudflare Worker belum dikonfigurasi.');
+
+            return response()->json([
+                'worker_url' => $context['worker_url'],
+                'ticket' => $context['ticket'],
+            ]);
+        } catch (Throwable $error) {
+            Log::warning('Unable to prepare Telegram test notification.', [
+                'user_id' => $userId,
+                'exception' => $error::class,
+            ]);
+
+            return response()->json(['message' => 'Notifikasi uji belum dapat disiapkan. Periksa konfigurasi Worker.'], 503);
+        }
     }
 
     public function registerWebhook(Request $request, TelegramBotApiService $botApi): RedirectResponse
