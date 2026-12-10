@@ -6,6 +6,8 @@
     color: #1e293b;
 }
 
+.fab-container-hidden { display: none !important; }
+
 .content .telegram-command-heading,
 .content .telegram-command-section-heading {
     display: flex;

@@ -12,7 +12,7 @@
     };
 @endphp
 
-<div class="fab-container">
+<div @class(['fab-container', 'fab-container-hidden' => request()->routeIs('admin.telegram-commands.*')])>
     <button
         class="fab-main{{ $fabContext ? ' fab-main--action' : '' }}"
         id="fabToggle"

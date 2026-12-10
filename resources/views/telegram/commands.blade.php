@@ -8,14 +8,14 @@
 
 @section('content')
 <section class="telegram-command-page">
-    <header class="telegram-command-heading">
+    <div class="telegram-command-heading">
         <div>
             <p class="telegram-command-eyebrow">Pengaturan administrator</p>
             <h1>Command Telegram</h1>
             <p>Atur command yang tersedia di bot dan aksi yang dijalankan setiap command.</p>
         </div>
         <a class="telegram-command-back" href="{{ route('telegram.settings') }}"><i class="fa-brands fa-telegram" aria-hidden="true"></i> Pengaturan bot</a>
-    </header>
+    </div>
 
     @unless ($tableReady)
         <div class="telegram-command-notice" role="alert">
