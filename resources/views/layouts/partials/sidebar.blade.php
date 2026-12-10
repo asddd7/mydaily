@@ -33,8 +33,11 @@
         <i class="fa-brands fa-telegram"></i><span>Telegram Bot</span>
     </a>
     @if (request()->attributes->get('currentUser')->role === 'admin')
-        <a href="{{ route('admin.database-structure') }}" @class(['active' => request()->routeIs('admin.*')])>
+        <a href="{{ route('admin.database-structure') }}" @class(['active' => request()->routeIs('admin.database-structure')])>
             <i class="fa-solid fa-table"></i><span>Struktur DB</span>
+        </a>
+        <a href="{{ route('admin.telegram-commands.index') }}" @class(['active' => request()->routeIs('admin.telegram-commands.*')])>
+            <i class="fa-solid fa-sliders"></i><span>Command Telegram</span>
         </a>
     @endif
 </aside>

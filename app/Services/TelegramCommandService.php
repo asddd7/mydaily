@@ -13,6 +13,7 @@ class TelegramCommandService
     public function __construct(
         private readonly WhatsAppCommandService $commands,
         private readonly TaskCompletionService $taskCompletion,
+        private readonly TelegramBotCommandRegistry $commandRegistry,
     )
     {
     }
@@ -58,7 +59,23 @@ class TelegramCommandService
 
     private function runTelegramCommand(int $userId, string $body): ?string
     {
-        $body = preg_replace('/^\/([a-z_]+)@[a-z0-9_]+/i', '/$1', $body) ?? $body;
+        $body = preg_replace('/^\/([a-z0-9_]+)@[a-z0-9_]+/i', '/$1', $body) ?? $body;
+
+        if (preg_match('/^\/([a-z][a-z0-9_]*)(?:\s+(.*))?$/isu', $body, $commandMatch)) {
+            $configured = $this->commandRegistry->find(strtolower($commandMatch[1]));
+            if ($configured) {
+                if (!$configured->is_enabled) {
+                    return 'Command ini sedang dinonaktifkan oleh administrator.';
+                }
+
+                $arguments = trim($commandMatch[2] ?? '');
+                if ($configured->action_key === 'custom_reply') {
+                    return str_replace('{args}', $arguments, (string) $configured->custom_reply);
+                }
+
+                $body = '/'.$configured->action_key.($arguments === '' ? '' : ' '.$arguments);
+            }
+        }
 
         if (preg_match('/^\/(?:help|start)$/iu', $body)) {
             return $this->helpMessage();
@@ -473,33 +490,15 @@ class TelegramCommandService
 
     private function helpMessage(): string
     {
-        return implode("\n", [
-            'Perintah to-do Telegram:',
-            '/todo — daftar to-do hari ini.',
-            '/todo YYYY-MM-DD — daftar to-do pada tanggal pilihan.',
-            '/todo_add <judul> — tambah to-do hari ini.',
-            '/todo_add_date YYYY-MM-DD <judul> — tambah to-do pada tanggal pilihan.',
-            '/todo_done <id> dan /todo_undo <id> — ubah status.',
-            '/todo_edit <id> [satu|semua] <judul> — edit to-do.',
-            '/todo_repeat <id> <none|daily|weekly|monthly|yearly|days:senin,rabu> — atur pengulangan.',
-            '/todo_delete <id> [satu|semua] KONFIRMASI — hapus to-do.',
-            '',
-            'Perintah task:',
-            '/tasks — daftar task aktif.',
-            '/task_add <judul> — tambah task dengan tenggat hari ini.',
-            '/task_add_date YYYY-MM-DD <judul> — tambah task dengan tenggat tertentu.',
-            '/task_add_no_deadline <judul> — tambah task tanpa tenggat.',
-            '/task_edit <id> <judul>, /task_deadline <id> YYYY-MM-DD|hapus.',
-            '/task_repeat <id> <none|daily|weekly|monthly|yearly> — atur pengulangan task.',
-            '/task_done <id>, /task_undo <id>, /task_delete <id> KONFIRMASI.',
-            '',
-            'Perintah keuangan:',
-            '/money_summary [YYYY-MM] — ringkasan bulan ini atau periode pilihan.',
-            '/money_history [YYYY-MM] — maksimal 20 transaksi pada periode.',
-            '/money_add <income|expense> <cash|online> <jumlah> [YYYY-MM-DD] <kategori> [| catatan].',
-            '/money_delete <id> KONFIRMASI — hapus transaksi.',
-            '/money_limit <cash|online> <jumlah> — atur limit bulan ini.',
-        ]);
+        $commands = $this->commandRegistry->menuCommands();
+        if ($commands === []) {
+            return 'Belum ada command Telegram yang diaktifkan.';
+        }
+
+        return "Command Telegram yang aktif:\n".implode("\n", array_map(
+            static fn (array $command): string => '/'.$command['command'].' ? '.$command['description'],
+            $commands
+        ));
     }
 
     public function clearReply(int|string $updateId, int|string $userId): bool

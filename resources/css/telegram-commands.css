@@ -1,0 +1,109 @@
+.telegram-command-page {
+    display: grid;
+    width: 100%;
+    gap: 18px;
+    color: #1e293b;
+}
+
+.telegram-command-heading,
+.telegram-command-section-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+}
+
+.telegram-command-heading h1,
+.telegram-command-section-heading h2 { margin: 0; }
+.telegram-command-heading h1 { font-size: clamp(23px, 3vw, 31px); }
+.telegram-command-heading p:not(.telegram-command-eyebrow),
+.telegram-command-section-heading p { margin: 6px 0 0; color: #64748b; line-height: 1.55; }
+.telegram-command-eyebrow { margin: 0 0 6px; color: #168ac2; font-size: 11px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
+
+.telegram-command-back,
+.telegram-command-button {
+    display: inline-flex;
+    min-height: 40px;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 9px 14px;
+    border: 1px solid #229ed9;
+    border-radius: 9px;
+    background: #229ed9;
+    color: #fff;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    text-decoration: none;
+    cursor: pointer;
+}
+.telegram-command-back { background: #fff; color: #168ac2; }
+.telegram-command-button:hover { background: #168ac2; }
+.telegram-command-button-danger { border-color: #fecaca; background: #fff; color: #b91c1c; }
+.telegram-command-button-danger:hover { border-color: #ef4444; background: #fef2f2; }
+
+.telegram-command-card {
+    display: grid;
+    gap: 16px;
+    padding: clamp(16px, 3vw, 22px);
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    background: #fff;
+    box-shadow: 0 5px 18px rgb(15 23 42 / 4%);
+}
+.telegram-command-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.telegram-command-item,
+.telegram-command-create {
+    display: grid;
+    align-content: start;
+    gap: 13px;
+    min-width: 0;
+    padding: 15px;
+    border: 1px solid #e7edf3;
+    border-radius: 12px;
+    background: #fbfdff;
+}
+.telegram-command-item-title { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; }
+.telegram-command-item-title code { color: #0f4c81; font-size: 14px; font-weight: 800; }
+.telegram-command-tag { padding: 3px 8px; border-radius: 999px; background: #eaf6fc; color: #1673a1; font-size: 10px; font-weight: 700; }
+.telegram-command-field { display: grid; gap: 6px; min-width: 0; color: #475569; font-size: 12px; font-weight: 700; }
+.telegram-command-field small { color: #718096; font-size: 11px; font-weight: 400; }
+.telegram-command-field input,
+.telegram-command-field select,
+.telegram-command-field textarea {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    min-height: 40px;
+    padding: 9px 10px;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    background: #fff;
+    color: #1e293b;
+    font: inherit;
+    font-size: 13px;
+}
+.telegram-command-field textarea { min-height: 76px; resize: vertical; }
+.telegram-command-name { display: flex; align-items: center; gap: 7px; color: #64748b; }
+.telegram-command-name input { flex: 1; }
+.telegram-command-item-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; padding-top: 2px; }
+.telegram-command-toggle { display: inline-flex; align-items: center; gap: 7px; margin-right: auto; color: #475569; font-size: 13px; font-weight: 700; }
+.telegram-command-toggle input { width: 17px; height: 17px; accent-color: #168ac2; }
+.telegram-command-notice { display: grid; gap: 10px; padding: 16px; border: 1px solid #fcd34d; border-radius: 12px; background: #fffbeb; color: #854d0e; }
+.telegram-command-notice code { overflow-wrap: anywhere; }
+
+@media (max-width: 760px) {
+    .telegram-command-heading { align-items: flex-start; flex-direction: column; }
+    .telegram-command-list { grid-template-columns: minmax(0, 1fr); }
+    .telegram-command-item-actions { align-items: stretch; }
+    .telegram-command-toggle { flex: 1 0 100%; }
+    .telegram-command-button { flex: 1; }
+}
+
+@media (max-width: 420px) {
+    .telegram-command-card { padding: 13px; }
+    .telegram-command-item,
+    .telegram-command-create { padding: 12px; }
+    .telegram-command-button { padding-inline: 10px; }
+}

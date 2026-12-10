@@ -24,6 +24,7 @@ use App\Http\Controllers\WhatsAppWebhookController;
 use App\Http\Controllers\TelegramSettingsController;
 use App\Http\Controllers\TelegramSyncController;
 use App\Http\Controllers\TelegramWebhookController;
+use App\Http\Controllers\TelegramBotCommandController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -175,6 +176,10 @@ Route::post('/notifications/cron/due-tasks', PushNotificationCronController::cla
 Route::get('/clock', [ClockController::class, 'edit'])->name('clock.edit');
 Route::put('/clock', [ClockController::class, 'update'])->name('clock.update');
 Route::get('/admin/database-structure', [DatabaseStructureController::class, 'index'])->name('admin.database-structure');
+Route::get('/admin/telegram-commands', [TelegramBotCommandController::class, 'index'])->name('admin.telegram-commands.index');
+Route::post('/admin/telegram-commands', [TelegramBotCommandController::class, 'store'])->name('admin.telegram-commands.store');
+Route::put('/admin/telegram-commands/{command}', [TelegramBotCommandController::class, 'update'])->whereNumber('command')->name('admin.telegram-commands.update');
+Route::delete('/admin/telegram-commands/{command}', [TelegramBotCommandController::class, 'destroy'])->whereNumber('command')->name('admin.telegram-commands.destroy');
 
 Route::get('/koneksi/login.php', fn () => redirect()->route('login'));
 Route::post('/koneksi/login.php', [AuthController::class, 'authenticate'])->name('compat.login.store');
