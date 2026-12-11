@@ -657,35 +657,69 @@ async function receiveTelegramUpdate(request, env, origin) {
     const message = update?.message;
     const updateId = update?.update_id;
     const chatId = message?.chat?.id;
+    const text = typeof message?.text === 'string'
+        ? message.text
+        : (typeof message?.caption === 'string' ? message.caption : null);
+    const media = extractTelegramMedia(message, updateId);
     if (
         !Number.isSafeInteger(updateId)
         || !Number.isSafeInteger(chatId)
         || message?.chat?.type !== 'private'
-        || typeof message?.text !== 'string'
-        || message.text.length > 4096
+        || (text === null && media === null)
+        || (typeof text === 'string' && text.length > 4096)
     ) {
         return json({ ok: true, queued: false }, 200, origin);
     }
 
-    const pairingMatch = message.text.match(/^\/start\s+(\d{8})$/iu);
+    const pairingMatch = text?.match(/^\/start\s+(\d{8})$/iu);
     const syncSecret = env.SYNC_SECRET || '';
     const pairingCodeHmac = pairingMatch && syncSecret.length >= 32
         ? await hmacSha256Hex(syncSecret, await sha256Hex(pairingMatch[1]))
         : null;
     await env.DB.prepare(
         `INSERT OR IGNORE INTO telegram_pending_updates
-            (update_id, chat_id, username, text, pairing_code_hmac, received_at)
-         VALUES (?, ?, ?, ?, ?, ?)`,
+            (update_id, chat_id, username, text, media_json, pairing_code_hmac, received_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
     ).bind(
         String(updateId),
         String(chatId),
         typeof message.from?.username === 'string' ? message.from.username.slice(0, 64) : null,
-        message.text,
+        text ?? '',
+        media ? JSON.stringify(media) : null,
         pairingCodeHmac,
         Math.floor(Date.now() / 1000),
     ).run();
 
     return json({ ok: true, queued: true }, 200, origin);
+}
+
+function extractTelegramMedia(message, updateId) {
+    if (!message || typeof message !== 'object') return null;
+
+    let file = null;
+    let kind = null;
+    if (message.document && typeof message.document === 'object') {
+        file = message.document;
+        kind = 'document';
+    } else if (Array.isArray(message.photo) && message.photo.length > 0) {
+        file = message.photo[message.photo.length - 1];
+        kind = 'photo';
+    } else if (message.video && typeof message.video === 'object') {
+        file = message.video;
+        kind = 'video';
+    }
+
+    if (!file || typeof file.file_id !== 'string' || file.file_id.length > 512) return null;
+    const inferredExtension = kind === 'photo' ? 'jpg' : (kind === 'video' ? 'mp4' : '');
+    return {
+        file_id: file.file_id,
+        file_name: typeof file.file_name === 'string'
+            ? file.file_name.slice(0, 255)
+            : (inferredExtension ? `telegram_${kind}_${updateId}.${inferredExtension}` : null),
+        file_size: Number.isSafeInteger(file.file_size) && file.file_size >= 0 ? file.file_size : null,
+        mime_type: typeof file.mime_type === 'string' ? file.mime_type.slice(0, 128) : null,
+        kind,
+    };
 }
 
 async function verifyTelegramTicket(request, env) {
@@ -760,6 +794,7 @@ async function signTelegramUpdate(update, claims, env) {
         chat_id: String(update.chat_id),
         claim_token: update.claim_token,
         text_hash: await sha256Hex(update.text || ''),
+        media_hash: await sha256Hex(update.media_json || ''),
         username_hash: await sha256Hex(update.username || ''),
     }));
     const unsigned = `${header}.${payload}`;
@@ -780,7 +815,7 @@ async function pendingTelegramUpdates(request, env, origin) {
     let candidates = [];
     if (claims.chat_id) {
         const result = await env.DB.prepare(
-            `SELECT update_id, chat_id, username, text, reply_text
+            `SELECT update_id, chat_id, username, text, media_json, reply_text
              FROM telegram_pending_updates
              WHERE chat_id = ? AND processed_at IS NULL
                AND (claimed_at IS NULL OR claimed_at <= ?)
@@ -789,7 +824,7 @@ async function pendingTelegramUpdates(request, env, origin) {
         candidates = result.results || [];
     } else if (Number(claims.pairing_expires_at) > now) {
         const result = await env.DB.prepare(
-            `SELECT update_id, chat_id, username, text, reply_text
+            `SELECT update_id, chat_id, username, text, media_json, reply_text
              FROM telegram_pending_updates
              WHERE processed_at IS NULL AND text IS NOT NULL
                AND pairing_code_hmac = ?
@@ -807,7 +842,7 @@ async function pendingTelegramUpdates(request, env, origin) {
            AND (claimed_at IS NULL OR claimed_at <= ?)`,
     ).bind(claimToken, now, update.update_id, staleClaimBefore)));
     const claimed = await env.DB.prepare(
-        `SELECT update_id, chat_id, username, text, reply_text, claim_token
+        `SELECT update_id, chat_id, username, text, media_json, reply_text, claim_token
          FROM telegram_pending_updates
          WHERE claim_token = ? AND processed_at IS NULL`,
     ).bind(claimToken).all();
@@ -817,6 +852,77 @@ async function pendingTelegramUpdates(request, env, origin) {
     })));
 
     return json({ updates }, 200, origin);
+}
+
+async function downloadTelegramMedia(request, env, origin) {
+    const claims = await verifyTelegramTicket(request, env);
+    if (!claims?.chat_id) return json({ error: 'Unauthorized' }, 401, origin);
+
+    let data;
+    try {
+        data = await request.json();
+    } catch {
+        return json({ error: 'Invalid JSON payload' }, 400, origin);
+    }
+    if (typeof data.update_id !== 'string' || !/^\d{1,20}$/.test(data.update_id)
+        || typeof data.claim_token !== 'string' || data.claim_token.length > 128) {
+        return json({ error: 'Invalid file request' }, 422, origin);
+    }
+
+    const update = await env.DB.prepare(
+        `SELECT update_id, chat_id, media_json, pairing_code_hmac
+         FROM telegram_pending_updates
+         WHERE update_id = ? AND claim_token = ? AND processed_at IS NULL`,
+    ).bind(data.update_id, data.claim_token).first();
+    if (!update || !ticketOwnsUpdate(claims, update)) return json({ error: 'Update claim expired' }, 403, origin);
+
+    let media;
+    try {
+        media = JSON.parse(update.media_json || 'null');
+    } catch {
+        return json({ error: 'Invalid queued media' }, 422, origin);
+    }
+    if (!media || typeof media.file_id !== 'string') return json({ error: 'No file is attached' }, 404, origin);
+    if (Number(media.file_size) > 20 * 1024 * 1024) return json({ error: 'Telegram file limit is 20 MB' }, 413, origin);
+    if (!env.TELEGRAM_BOT_TOKEN) return json({ error: 'Telegram bot token is not configured' }, 503, origin);
+
+    let fileResult;
+    try {
+        const infoResponse = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/getFile`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ file_id: media.file_id }),
+        });
+        const info = await infoResponse.json();
+        if (!infoResponse.ok || !info?.ok || typeof info.result?.file_path !== 'string') {
+            console.error('Telegram getFile failed', infoResponse.status, info?.error_code || 'unknown');
+            return json({ error: 'Telegram could not prepare this file for download' }, 502, origin);
+        }
+        if (Number(info.result.file_size) > 20 * 1024 * 1024) {
+            return json({ error: 'Telegram file limit is 20 MB' }, 413, origin);
+        }
+        fileResult = await fetch(`https://api.telegram.org/file/bot${env.TELEGRAM_BOT_TOKEN}/${info.result.file_path}`);
+    } catch {
+        return json({ error: 'Telegram file is temporarily unavailable' }, 502, origin);
+    }
+    if (!fileResult.ok || !fileResult.body) return json({ error: 'Telegram file download failed' }, 502, origin);
+
+    const contentType = typeof media.mime_type === 'string'
+        && /^[a-z0-9.+-]+\/[a-z0-9.+-]+$/iu.test(media.mime_type)
+        ? media.mime_type
+        : 'application/octet-stream';
+    return new Response(fileResult.body, {
+        status: 200,
+        headers: {
+            'content-type': contentType,
+            'cache-control': 'no-store',
+            'access-control-allow-origin': origin,
+            'access-control-allow-methods': 'GET, POST, DELETE, OPTIONS',
+            'access-control-allow-headers': 'Authorization, Content-Type',
+            'access-control-max-age': '86400',
+            vary: 'Origin',
+        },
+    });
 }
 
 async function completeTelegramUpdate(request, env, origin) {
@@ -841,7 +947,7 @@ async function completeTelegramUpdate(request, env, origin) {
     }
 
     const update = await env.DB.prepare(
-        `SELECT update_id, chat_id, text, reply_text, pairing_code_hmac
+        `SELECT update_id, chat_id, text, reply_text, pairing_code_hmac, media_json
          FROM telegram_pending_updates
          WHERE update_id = ? AND claim_token = ? AND processed_at IS NULL`,
     ).bind(data.update_id, data.claim_token).first();
@@ -886,7 +992,7 @@ async function completeTelegramUpdate(request, env, origin) {
 
     await env.DB.prepare(
         `UPDATE telegram_pending_updates
-         SET processed_at = ?, chat_id = NULL, username = NULL, text = NULL,
+         SET processed_at = ?, chat_id = NULL, username = NULL, text = NULL, media_json = NULL,
              reply_text = NULL, pairing_code_hmac = NULL, claim_token = NULL, claimed_at = NULL
          WHERE update_id = ? AND claim_token = ?`,
     ).bind(Math.floor(Date.now() / 1000), data.update_id, data.claim_token).run();
@@ -947,6 +1053,9 @@ export default {
         }
         if (url.pathname === '/telegram/pending' && request.method === 'GET') {
             return pendingTelegramUpdates(request, env, corsOrigin);
+        }
+        if (url.pathname === '/telegram/file' && request.method === 'POST') {
+            return downloadTelegramMedia(request, env, corsOrigin);
         }
         if (url.pathname === '/telegram/complete' && request.method === 'POST') {
             return completeTelegramUpdate(request, env, corsOrigin);

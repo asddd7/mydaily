@@ -35,6 +35,7 @@ class TelegramBotCommandRegistry
             'money_add' => 'Catat pemasukan atau pengeluaran',
             'money_delete' => 'Hapus transaksi keuangan',
             'money_limit' => 'Atur limit pengeluaran bulanan',
+            'upload_file' => 'Simpan file ke File Manager',
             'custom_reply' => 'Balas dengan teks khusus',
         ];
     }
@@ -66,6 +67,7 @@ class TelegramBotCommandRegistry
             ['command' => 'money_add', 'description' => 'Catat pemasukan atau pengeluaran', 'action_key' => 'money_add'],
             ['command' => 'money_delete', 'description' => 'Hapus transaksi keuangan', 'action_key' => 'money_delete'],
             ['command' => 'money_limit', 'description' => 'Atur limit pengeluaran bulanan', 'action_key' => 'money_limit'],
+            ['command' => 'upload', 'description' => 'Kirim file untuk disimpan di File Manager', 'action_key' => 'upload_file'],
             ['command' => 'help', 'description' => 'Lihat bantuan bot', 'action_key' => 'help'],
         ];
     }

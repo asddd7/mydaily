@@ -40,10 +40,13 @@ class TelegramWebhookController extends Controller
         $message = $update['message'];
         $chat = $message['chat'] ?? null;
         $from = $message['from'] ?? null;
-        $text = $message['text'] ?? null;
+        $text = is_string($message['text'] ?? null)
+            ? $message['text']
+            : (is_string($message['caption'] ?? null) ? $message['caption'] : '');
+        $media = $this->telegramMedia($message, $update['update_id']);
         if (!is_array($chat) || ($chat['type'] ?? null) !== 'private'
             || !is_int($chat['id'] ?? null) || !is_array($from)
-            || !is_string($text)) {
+            || ($text === '' && $media === null)) {
             return response()->json(['ok' => true]);
         }
 
@@ -51,7 +54,7 @@ class TelegramWebhookController extends Controller
         $username = is_string($from['username'] ?? null) ? $from['username'] : null;
 
         try {
-            $reply = $commands->handle($update['update_id'], $chatId, $username, $text);
+            $reply = $commands->handle($update['update_id'], $chatId, $username, $text, $media);
             if ($reply !== null) {
                 $userId = DB::table('telegram_accounts')->where('chat_id', $chatId)->value('user_id');
                 if ($userId !== null) {
@@ -74,5 +77,40 @@ class TelegramWebhookController extends Controller
         }
 
         return response()->json(['ok' => true]);
+    }
+
+    /** @param array<string, mixed> $message
+     *  @return array<string, mixed>|null
+     */
+    private function telegramMedia(array $message, int $updateId): ?array
+    {
+        $file = null;
+        $kind = null;
+        if (is_array($message['document'] ?? null)) {
+            $file = $message['document'];
+            $kind = 'document';
+        } elseif (is_array($message['photo'] ?? null) && $message['photo'] !== []) {
+            $photos = $message['photo'];
+            $file = end($photos);
+            $kind = 'photo';
+            if (is_array($file)) {
+                $file['file_name'] = 'telegram_photo_'.$updateId.'.jpg';
+            }
+        } elseif (is_array($message['video'] ?? null)) {
+            $file = $message['video'];
+            $kind = 'video';
+        }
+
+        if (!is_array($file) || !is_string($file['file_id'] ?? null)) {
+            return null;
+        }
+
+        return [
+            'file_id' => $file['file_id'],
+            'file_name' => is_string($file['file_name'] ?? null) ? $file['file_name'] : null,
+            'file_size' => is_int($file['file_size'] ?? null) ? $file['file_size'] : null,
+            'mime_type' => is_string($file['mime_type'] ?? null) ? $file['mime_type'] : null,
+            'kind' => $kind,
+        ];
     }
 }

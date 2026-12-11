@@ -160,6 +160,10 @@ tables. Apply the additive Worker migration for Telegram push delivery:
 npx wrangler d1 migrations apply mydaily-reminders --remote --config cloudflare/push-worker/wrangler.toml
 ```
 
+Worker migration `0004_telegram_media_uploads.sql` adds file metadata to the
+pending update queue. The Wrangler migration command above applies it to an
+existing D1 database.
+
 The Worker sends task reminders and a daily task/to-do summary to linked
 Telegram chats from its Cron Trigger, even when MyDaily is closed. Open MyDaily
 after changing tasks or linking Telegram so the signed browser snapshot can
@@ -249,8 +253,7 @@ this capability with the host because outbound connectivity can vary.
 
 After deployment, sign in to MyDaily, open **WhatsApp Bot**, generate a code,
 and send `TAUTKAN <kode>` to the bot number. Then use `BANTUAN` for available
-commands. The bot only accepts text messages, and task completion reuses
-MyDaily's recurring-task behavior.
+commands. Task completion reuses MyDaily's recurring-task behavior.
 
 ## Telegram bot
 
@@ -307,6 +310,11 @@ Finance commands include `/money_summary [YYYY-MM]`,
 `/money_delete <id> KONFIRMASI`, and
 `/money_limit <cash|online> <jumlah>`. Transaction amounts use digits with an
 optional decimal point, such as `25000` or `25000.50`.
+
+Send `/upload` to see the file upload guide, then send a supported photo,
+video, or document in the private bot chat. Files are saved to the linked
+account's root in File Manager; supported types follow File Manager's allowlist
+and Telegram's hosted Bot API download limit is 20 MB per file.
 
 Then open the same page as a user, create a link code, and send
 `/start <kode>` to the bot. When `TELEGRAM_BOT_USERNAME` is set, the page also

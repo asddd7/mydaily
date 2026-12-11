@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Http\Controllers\DailyTodoController;
 use Illuminate\Support\Carbon;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Storage;
@@ -14,13 +15,14 @@ class TelegramCommandService
         private readonly WhatsAppCommandService $commands,
         private readonly TaskCompletionService $taskCompletion,
         private readonly TelegramBotCommandRegistry $commandRegistry,
+        private readonly TelegramFileUploadService $telegramFiles,
     )
     {
     }
 
-    public function handle(int|string $updateId, string $chatId, ?string $username, string $body): ?string
+    public function handle(int|string $updateId, string $chatId, ?string $username, string $body, ?array $media = null, ?UploadedFile $uploadedFile = null): ?string
     {
-        return DB::transaction(function () use ($updateId, $chatId, $username, $body): ?string {
+        return DB::transaction(function () use ($updateId, $chatId, $username, $body, $media, $uploadedFile): ?string {
             $inserted = DB::table('telegram_inbound_updates')->insertOrIgnore([
                 'update_id' => $updateId,
                 'chat_id' => $chatId,
@@ -34,8 +36,12 @@ class TelegramCommandService
 
             $account = DB::table('telegram_accounts')->where('chat_id', $chatId)->first();
             if ($account) {
-                $reply = $this->runTelegramCommand((int) $account->user_id, trim($body));
-                $reply ??= $this->commands->executeForUser((int) $account->user_id, trim($body), '/start <kode>');
+                if ($media !== null) {
+                    $reply = $this->telegramFiles->store((int) $account->user_id, $media, $uploadedFile);
+                } else {
+                    $reply = $this->runTelegramCommand((int) $account->user_id, trim($body));
+                    $reply ??= $this->commands->executeForUser((int) $account->user_id, trim($body), '/start <kode>');
+                }
             } else {
                 $reply = $this->pairAccount($chatId, $username, trim($body));
             }
@@ -69,6 +75,9 @@ class TelegramCommandService
                 }
 
                 $arguments = trim($commandMatch[2] ?? '');
+                if ($configured->action_key === 'upload_file') {
+                    return 'Kirim foto atau dokumen (gambar, video, PDF, Office, ZIP/RAR, atau TXT) ke chat bot. File hingga 20 MB akan disimpan di File Manager.';
+                }
                 if ($configured->action_key === 'custom_reply') {
                     return str_replace('{args}', $arguments, (string) $configured->custom_reply);
                 }
@@ -496,7 +505,7 @@ class TelegramCommandService
         }
 
         return "Command Telegram yang aktif:\n".implode("\n", array_map(
-            static fn (array $command): string => '/'.$command['command'].' ? '.$command['description'],
+            static fn (array $command): string => '/'.$command['command'].' - '.$command['description'],
             $commands
         ));
     }

@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
 
@@ -39,6 +40,33 @@ class TelegramBotApiService
         }
 
         return $result['result'];
+    }
+
+    public function getFile(string $fileId): array
+    {
+        $result = $this->request('getFile', ['file_id' => $fileId]);
+        if (!is_array($result['result'] ?? null) || !is_string($result['result']['file_path'] ?? null)) {
+            throw new RuntimeException('Telegram returned an invalid file response.');
+        }
+
+        return $result['result'];
+    }
+
+    public function downloadFile(string $filePath, string $destination): Response
+    {
+        if ($filePath === '' || str_contains($filePath, '..') || str_starts_with($filePath, '/')) {
+            throw new RuntimeException('Telegram returned an invalid file path.');
+        }
+
+        $token = config('services.telegram.bot_token');
+        if (!is_string($token) || $token === '') {
+            throw new RuntimeException('Telegram bot token is not configured.');
+        }
+
+        $encodedPath = implode('/', array_map('rawurlencode', explode('/', $filePath)));
+        return Http::timeout(60)
+            ->sink($destination)
+            ->get("https://api.telegram.org/file/bot{$token}/{$encodedPath}");
     }
 
     private function request(string $method, array $payload): array

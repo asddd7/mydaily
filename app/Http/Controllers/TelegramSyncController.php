@@ -23,7 +23,9 @@ class TelegramSyncController extends Controller
             'update_id' => ['required', 'string', 'regex:/^\d{1,20}$/'],
             'chat_id' => ['required', 'string', 'regex:/^-?\d{1,32}$/'],
             'username' => ['nullable', 'string', 'max:64'],
-            'text' => ['required', 'string', 'max:4096'],
+            'text' => ['nullable', 'string', 'max:4096'],
+            'media_json' => ['nullable', 'string', 'max:2048'],
+            'media_file' => ['nullable', 'file', 'max:20480', 'mimes:jpg,jpeg,png,gif,mp4,mov,avi,mkv,webm,pdf,doc,docx,xls,xlsx,zip,rar,txt'],
             'claim_token' => ['required', 'string', 'max:128'],
             'delivery_ticket' => ['required', 'string', 'max:2048'],
         ]);
@@ -47,11 +49,25 @@ class TelegramSyncController extends Controller
             && now()->lt($account->pairing_expires_at);
         abort_unless($isLinkedChat || $isActivePairing, 403);
 
+        $media = null;
+        if (!empty($update['media_json'])) {
+            try {
+                $media = json_decode($update['media_json'], true, 32, JSON_THROW_ON_ERROR);
+            } catch (\JsonException) {
+                abort(422, 'Invalid Telegram media data.');
+            }
+            abort_unless(is_array($media), 422, 'Invalid Telegram media data.');
+        }
+        $uploadedFile = $request->file('media_file');
+        abort_unless($media === null || $uploadedFile !== null, 422, 'Telegram file data is missing.');
+
         $reply = $commands->handle(
             $update['update_id'],
             $update['chat_id'],
             $update['username'] ?? null,
-            $update['text'],
+            $update['text'] ?? '',
+            $media,
+            $uploadedFile,
         );
         $linkedAccount = DB::table('telegram_accounts')->where('user_id', $userId)->first();
 
@@ -115,7 +131,8 @@ class TelegramSyncController extends Controller
             && (string) ($claims['update_id'] ?? '') === $update['update_id']
             && (string) ($claims['chat_id'] ?? '') === $update['chat_id']
             && (string) ($claims['claim_token'] ?? '') === $update['claim_token']
-            && hash_equals((string) ($claims['text_hash'] ?? ''), hash('sha256', $update['text']))
+            && hash_equals((string) ($claims['text_hash'] ?? ''), hash('sha256', $update['text'] ?? ''))
+            && hash_equals((string) ($claims['media_hash'] ?? ''), hash('sha256', $update['media_json'] ?? ''))
             && hash_equals(
                 (string) ($claims['username_hash'] ?? ''),
                 hash('sha256', $update['username'] ?? ''),

@@ -23,6 +23,63 @@ async function postToMyDaily(url, payload) {
     return data;
 }
 
+async function processTelegramUpdate(context, update) {
+    const payload = {
+        update_id: update.update_id,
+        chat_id: update.chat_id,
+        username: update.username,
+        text: update.text,
+        media_json: update.media_json,
+        claim_token: update.claim_token,
+        delivery_ticket: update.delivery_ticket,
+    };
+
+    if (typeof update.media_json !== 'string' || update.media_json === '') {
+        return postToMyDaily(processUrl, payload);
+    }
+
+    let media;
+    try {
+        media = JSON.parse(update.media_json);
+    } catch {
+        throw new Error('Data file Telegram tidak valid.');
+    }
+    const downloadResponse = await fetch(`${context.worker_url}/telegram/file`, {
+        method: 'POST',
+        mode: 'cors',
+        credentials: 'omit',
+        headers: {
+            Accept: 'application/octet-stream, application/json',
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${context.ticket}`,
+        },
+        body: JSON.stringify({ update_id: update.update_id, claim_token: update.claim_token }),
+    });
+    if (!downloadResponse.ok) {
+        const error = await downloadResponse.json().catch(() => ({}));
+        throw new Error(error.error || `Telegram file download failed (${downloadResponse.status}).`);
+    }
+
+    const file = new File([await downloadResponse.blob()], media.file_name || 'telegram-upload', {
+        type: downloadResponse.headers.get('content-type') || media.mime_type || 'application/octet-stream',
+    });
+    const form = new FormData();
+    for (const [key, value] of Object.entries(payload)) {
+        if (value !== undefined && value !== null) form.append(key, String(value));
+    }
+    form.append('media_file', file, file.name);
+
+    const response = await fetch(processUrl, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { Accept: 'application/json', 'X-CSRF-TOKEN': csrfToken },
+        body: form,
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(result.message || `MyDaily upload failed (${response.status}).`);
+    return result;
+}
+
 async function syncTelegramUpdates() {
     if (syncing || !csrfToken || !contextUrl || !processUrl || !acknowledgeUrl) return;
     syncing = true;
@@ -51,14 +108,7 @@ async function syncTelegramUpdates() {
             for (const update of pending.updates) {
                 const processed = typeof update.reply_text === 'string'
                     ? { reply: update.reply_text, linked: false }
-                    : await postToMyDaily(processUrl, {
-                        update_id: update.update_id,
-                        chat_id: update.chat_id,
-                        username: update.username,
-                        text: update.text,
-                        claim_token: update.claim_token,
-                        delivery_ticket: update.delivery_ticket,
-                    });
+                    : await processTelegramUpdate(context, update);
                 const completionResponse = await fetch(`${context.worker_url}/telegram/complete`, {
                     method: 'POST',
                     mode: 'cors',
