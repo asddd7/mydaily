@@ -25,7 +25,7 @@ class TelegramSyncController extends Controller
             'username' => ['nullable', 'string', 'max:64'],
             'text' => ['nullable', 'string', 'max:4096'],
             'media_json' => ['nullable', 'string', 'max:2048'],
-            'media_file' => ['nullable', 'file', 'max:20480', 'mimes:jpg,jpeg,png,gif,mp4,mov,avi,mkv,webm,pdf,doc,docx,xls,xlsx,zip,rar,txt'],
+            'media_file' => ['nullable', 'file', 'max:20480', 'mimes:jpg,jpeg,png,gif,webp,mp4,mov,avi,mkv,webm,pdf,doc,docx,xls,xlsx,zip,rar,txt'],
             'claim_token' => ['required', 'string', 'max:128'],
             'delivery_ticket' => ['required', 'string', 'max:2048'],
         ]);

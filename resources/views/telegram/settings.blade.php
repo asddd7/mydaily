@@ -108,7 +108,7 @@
             <li><code>/task_repeat &lt;id&gt; &lt;none|daily|weekly|monthly|yearly&gt;</code> — atur pengulangan task.</li>
             <li><code>/task_done &lt;id&gt;</code>, <code>/task_undo &lt;id&gt;</code>, <code>/task_delete &lt;id&gt; KONFIRMASI</code>.</li>
             <li><code>/money_summary [YYYY-MM]</code> dan <code>/money_history [YYYY-MM]</code> — ringkasan dan riwayat keuangan.</li>
-            <li><code>/money_add</code> — pilih jenis dan metode transaksi dari tombol, lalu isi jumlah dan kategori. Format lengkap tetap bisa diketik langsung.</li>
+            <li><code>/money_add</code> — pilih jenis dan metode transaksi dari tombol, lalu isi jumlah, kategori, dan opsional kirim foto bukti pembayaran. Format lengkap tetap bisa diketik langsung.</li>
             <li><code>/money_delete &lt;id&gt; KONFIRMASI</code> dan <code>/money_limit cash|online &lt;jumlah&gt;</code>.</li>
             <li><code>/upload</code> - simpan foto, video, atau dokumen yang dikirim ke File Manager (maks. 20 MB).</li>
             <li><code>/help</code> — tampilkan bantuan bot.</li>

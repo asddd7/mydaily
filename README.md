@@ -309,7 +309,8 @@ Task commands include `/tasks`, `/task_add <judul>` (deadline today),
 Finance commands include `/money_summary [YYYY-MM]`,
 `/money_history [YYYY-MM]`,
 `/money_add` opens buttons to choose income/expense and cash/online, then asks
-for the amount and category. The full form
+for the amount and category, and offers an optional payment receipt photo.
+The full form
 `/money_add <income|expense> <cash|online> <jumlah> [YYYY-MM-DD] <kategori> [| catatan]`
 is still supported. Other commands include `/money_delete <id> KONFIRMASI` and
 `/money_limit <cash|online> <jumlah>`. Transaction amounts use digits with an

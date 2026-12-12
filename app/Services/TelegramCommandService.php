@@ -16,6 +16,7 @@ class TelegramCommandService
         private readonly TaskCompletionService $taskCompletion,
         private readonly TelegramBotCommandRegistry $commandRegistry,
         private readonly TelegramFileUploadService $telegramFiles,
+        private readonly TelegramMoneyReceiptService $telegramReceipts,
     )
     {
     }
@@ -37,12 +38,51 @@ class TelegramCommandService
             $account = DB::table('telegram_accounts')->where('chat_id', $chatId)->first();
             if ($account) {
                 if ($media !== null) {
-                    $reply = $this->telegramFiles->store((int) $account->user_id, $media, $uploadedFile);
+                    $receiptSession = DB::table('telegram_command_sessions')
+                        ->where('user_id', $account->user_id)
+                        ->where('chat_id', $chatId)
+                        ->where('flow_key', 'money_add_receipt')
+                        ->first();
+                    if ($receiptSession && Carbon::parse($receiptSession->expires_at)->isPast()) {
+                        DB::table('telegram_command_sessions')->where('user_id', $account->user_id)->delete();
+                        $reply = TelegramReplyPayload::withMarkup(
+                            'Sesi bukti pembayaran sudah kedaluwarsa. Transaksi tetap tersimpan; tambahkan bukti dari halaman keuangan.',
+                            ['remove_keyboard' => true],
+                        );
+                    } elseif ($receiptSession) {
+                        $receiptData = json_decode((string) $receiptSession->data_json, true);
+                        $transactionId = (int) ($receiptData['transaction_id'] ?? 0);
+                        $result = $transactionId > 0
+                            ? $this->telegramReceipts->store((int) $account->user_id, $transactionId, $media, $uploadedFile)
+                            : ['saved' => false, 'message' => 'Transaksi tidak ditemukan.'];
+                        if ($result['saved']) {
+                            $receiptCount = DB::table('money_plan_receipts')->where('money_plan_id', $transactionId)->count();
+                            if ($receiptCount >= 10) {
+                                DB::table('telegram_command_sessions')->where('user_id', $account->user_id)->delete();
+                                $reply = TelegramReplyPayload::withMarkup($result['message'].' Batas 10 foto per transaksi tercapai.', ['remove_keyboard' => true]);
+                            } else {
+                                $receiptData['receipt_count'] = $receiptCount;
+                                $this->updateMoneyAddSession((int) $account->user_id, $chatId, 'money_add_receipt', $receiptData);
+                                $reply = TelegramReplyPayload::withMarkup(
+                                    $result['message'].' Kirim foto lain atau tekan Selesai.',
+                                    $this->moneyAddKeyboard([['Selesai', 'Lewati']]),
+                                );
+                            }
+                        } else {
+                            $reply = TelegramReplyPayload::withMarkup($result['message'].' Kirim foto bukti yang valid atau tekan Lewati.', $this->moneyAddKeyboard([['Lewati']]));
+                        }
+                    } else {
+                        $reply = $this->telegramFiles->store((int) $account->user_id, $media, $uploadedFile);
+                    }
                 } else {
                     $body = trim($body);
                     if (in_array(mb_strtolower($body), ['/cancel', 'batal'], true)) {
+                        $session = DB::table('telegram_command_sessions')->where('user_id', $account->user_id)->first();
                         DB::table('telegram_command_sessions')->where('user_id', $account->user_id)->delete();
-                        $reply = TelegramReplyPayload::withMarkup('Input transaksi dibatalkan.', ['remove_keyboard' => true]);
+                        $message = $session?->flow_key === 'money_add_receipt'
+                            ? 'Transaksi sudah dicatat. Penambahan bukti pembayaran dibatalkan.'
+                            : 'Input transaksi dibatalkan.';
+                        $reply = TelegramReplyPayload::withMarkup($message, ['remove_keyboard' => true]);
                     } else {
                         $reply = $this->advanceMoneyAddFlow((int) $account->user_id, $chatId, $body);
                     }
@@ -298,7 +338,7 @@ class TelegramCommandService
         return implode("\n", $lines);
     }
 
-    private function addMoneyTransaction(int $userId, string $type, string $method, string $amount, string $date, string $details): string
+    private function addMoneyTransaction(int $userId, string $type, string $method, string $amount, string $date, string $details, ?int &$transactionId = null): string
     {
         $parts = array_map('trim', explode('|', $details, 2));
         $category = $this->normalizeTitle($parts[0] ?? '');
@@ -307,7 +347,7 @@ class TelegramCommandService
         if ($category === '' || mb_strlen($category) > 100 || $value <= 0 || $value > 9999999999.99) {
             return 'Kategori wajib diisi (maksimal 100 karakter) dan jumlah harus lebih besar dari 0.';
         }
-        DB::table('money_plan')->insert([
+        $transactionId = (int) DB::table('money_plan')->insertGetId([
             'username' => $this->telegramUsername($userId), 'type' => $type, 'category' => $category,
             'amount' => number_format($value, 2, '.', ''), 'description' => $description !== '' ? mb_substr($description, 0, 1000) : null,
             'tanggal' => $date, 'payment_method' => $method,
@@ -411,9 +451,32 @@ class TelegramCommandService
                 $data['amount'],
                 today()->toDateString(),
                 $body,
+                $transactionId,
             );
-            DB::table('telegram_command_sessions')->where('user_id', $userId)->delete();
-            return TelegramReplyPayload::withMarkup($reply, ['remove_keyboard' => true]);
+            if ($transactionId === null) {
+                return TelegramReplyPayload::withMarkup($reply, $this->moneyAddKeyboard([['Lewati']]));
+            }
+            $data['transaction_id'] = $transactionId;
+            $this->updateMoneyAddSession($userId, $chatId, 'money_add_receipt', $data);
+            return TelegramReplyPayload::withMarkup(
+                $reply."\nKirim foto bukti pembayaran (maksimal 10), atau tekan Lewati.",
+                $this->moneyAddKeyboard([['Lewati']]),
+            );
+        }
+
+        if ($session->flow_key === 'money_add_receipt') {
+            if (in_array($choice, ['selesai', 'lewati', 'skip'], true)) {
+                DB::table('telegram_command_sessions')->where('user_id', $userId)->delete();
+                $receiptCount = (int) ($data['receipt_count'] ?? 0);
+                $completion = $receiptCount > 0
+                    ? "Transaksi sudah dicatat dengan {$receiptCount} foto bukti pembayaran."
+                    : 'Transaksi sudah dicatat tanpa bukti pembayaran.';
+                return TelegramReplyPayload::withMarkup($completion, ['remove_keyboard' => true]);
+            }
+            return TelegramReplyPayload::withMarkup(
+                'Kirim foto bukti pembayaran, atau tekan Selesai.',
+                $this->moneyAddKeyboard([['Selesai', 'Lewati']]),
+            );
         }
 
         DB::table('telegram_command_sessions')->where('user_id', $userId)->delete();
