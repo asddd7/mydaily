@@ -39,14 +39,24 @@ class TelegramCommandService
                 if ($media !== null) {
                     $reply = $this->telegramFiles->store((int) $account->user_id, $media, $uploadedFile);
                 } else {
-                    $reply = $this->runTelegramCommand((int) $account->user_id, trim($body));
+                    $body = trim($body);
+                    if (in_array(mb_strtolower($body), ['/cancel', 'batal'], true)) {
+                        DB::table('telegram_command_sessions')->where('user_id', $account->user_id)->delete();
+                        $reply = TelegramReplyPayload::withMarkup('Input transaksi dibatalkan.', ['remove_keyboard' => true]);
+                    } else {
+                        $reply = $this->advanceMoneyAddFlow((int) $account->user_id, $chatId, $body);
+                    }
+                    $reply ??= $this->runTelegramCommand((int) $account->user_id, $chatId, $body);
                     $reply ??= $this->commands->executeForUser((int) $account->user_id, trim($body), '/start <kode>');
                 }
             } else {
                 $reply = $this->pairAccount($chatId, $username, trim($body));
             }
             if ($reply !== null) {
-                $reply = mb_substr($reply, 0, 4096);
+                $payload = TelegramReplyPayload::decode($reply);
+                $reply = $payload === null
+                    ? mb_substr($reply, 0, 4096)
+                    : TelegramReplyPayload::withMarkup(mb_substr($payload['text'], 0, 4096), $payload['reply_markup'] ?? []);
             }
 
             if (!$account) {
@@ -63,7 +73,7 @@ class TelegramCommandService
         });
     }
 
-    private function runTelegramCommand(int $userId, string $body): ?string
+    private function runTelegramCommand(int $userId, string $chatId, string $body): ?string
     {
         $body = preg_replace('/^\/([a-z0-9_]+)@[a-z0-9_]+/i', '/$1', $body) ?? $body;
 
@@ -139,6 +149,9 @@ class TelegramCommandService
         if (preg_match('/^\/money_history(?:\s+(\d{4}-\d{2}))?$/iu', $body, $matches)) {
             $period = $matches[1] ?? now()->format('Y-m');
             return $this->moneyHistory($userId, $period);
+        }
+        if (preg_match('/^\/money_add$/iu', $body)) {
+            return $this->startMoneyAddFlow($userId, $chatId);
         }
         if (preg_match('/^\/money_add\s+(income|expense)\s+(cash|online)\s+(\d+(?:\.\d{1,2})?)(?:\s+(\d{4}-\d{2}-\d{2}))?\s+(.+)$/isu', $body, $matches)) {
             $date = isset($matches[4]) && $matches[4] !== '' ? $this->validDate($matches[4]) : today()->toDateString();
@@ -300,6 +313,142 @@ class TelegramCommandService
             'tanggal' => $date, 'payment_method' => $method,
         ]);
         return ($type === 'income' ? 'Pemasukan' : 'Pengeluaran')." dicatat: Rp ".number_format($value, 0, ',', '.')." ({$category}, {$date}).";
+    }
+
+    private function startMoneyAddFlow(int $userId, string $chatId): string
+    {
+        DB::table('telegram_command_sessions')->updateOrInsert(
+            ['user_id' => $userId],
+            [
+                'chat_id' => $chatId,
+                'flow_key' => 'money_add_type',
+                'data_json' => json_encode([], JSON_THROW_ON_ERROR),
+                'expires_at' => now()->addMinutes(30),
+                'created_at' => now(),
+                'updated_at' => now(),
+            ],
+        );
+
+        return TelegramReplyPayload::withMarkup(
+            'Pilih jenis transaksi:',
+            $this->moneyAddKeyboard([['Pemasukan', 'Pengeluaran']]),
+        );
+    }
+
+    private function advanceMoneyAddFlow(int $userId, string $chatId, string $body): ?string
+    {
+        if ($body === '' || str_starts_with($body, '/')) {
+            return null;
+        }
+
+        $session = DB::table('telegram_command_sessions')
+            ->where('user_id', $userId)
+            ->where('chat_id', $chatId)
+            ->where('expires_at', '>', now())
+            ->first();
+        if (!$session) {
+            DB::table('telegram_command_sessions')->where('user_id', $userId)->delete();
+            return null;
+        }
+
+        $data = json_decode((string) $session->data_json, true);
+        $data = is_array($data) ? $data : [];
+        $choice = mb_strtolower(trim($body));
+
+        if ($session->flow_key === 'money_add_type') {
+            $type = match ($choice) {
+                'pemasukan', 'income' => 'income',
+                'pengeluaran', 'expense' => 'expense',
+                default => null,
+            };
+            if ($type === null) {
+                return TelegramReplyPayload::withMarkup('Pilih Pemasukan atau Pengeluaran dari tombol berikut:', $this->moneyAddKeyboard([['Pemasukan', 'Pengeluaran']]));
+            }
+            $data['type'] = $type;
+            $this->updateMoneyAddSession($userId, $chatId, 'money_add_method', $data);
+            return TelegramReplyPayload::withMarkup('Pilih metode pembayaran:', $this->moneyAddKeyboard([['Cash', 'Online']]));
+        }
+
+        if ($session->flow_key === 'money_add_method') {
+            $method = match ($choice) {
+                'tunai', 'cash' => 'cash',
+                'online' => 'online',
+                default => null,
+            };
+            if ($method === null) {
+                return TelegramReplyPayload::withMarkup('Pilih Cash atau Online dari tombol berikut:', $this->moneyAddKeyboard([['Cash', 'Online']]));
+            }
+            $data['method'] = $method;
+            $this->updateMoneyAddSession($userId, $chatId, 'money_add_amount', $data);
+            return TelegramReplyPayload::withMarkup(
+                'Ketik jumlah transaksi (contoh: 25000 atau 25000.50).',
+                $this->moneyAddKeyboard([]),
+            );
+        }
+
+        if ($session->flow_key === 'money_add_amount') {
+            if (!preg_match('/^\d+(?:\.\d{1,2})?$/', $choice) || (float) $choice <= 0 || (float) $choice > 9999999999.99) {
+                return TelegramReplyPayload::withMarkup('Jumlah tidak valid. Ketik angka seperti 25000 atau 25000.50.', $this->moneyAddKeyboard([]));
+            }
+            $data['amount'] = $choice;
+            $this->updateMoneyAddSession($userId, $chatId, 'money_add_details', $data);
+            return TelegramReplyPayload::withMarkup(
+                'Ketik kategori transaksi (tanggal otomatis hari ini). Catatan opsional bisa ditambahkan setelah tanda |, contoh: Makanan | makan siang.',
+                $this->moneyAddKeyboard([]),
+            );
+        }
+
+        if ($session->flow_key === 'money_add_details') {
+            $category = trim(explode('|', $body, 2)[0] ?? '');
+            if ($category === '' || mb_strlen($category) > 100) {
+                return TelegramReplyPayload::withMarkup('Kategori wajib diisi dan maksimal 100 karakter. Silakan ketik ulang kategori.', $this->moneyAddKeyboard([]));
+            }
+
+            $reply = $this->addMoneyTransaction(
+                $userId,
+                $data['type'],
+                $data['method'],
+                $data['amount'],
+                today()->toDateString(),
+                $body,
+            );
+            DB::table('telegram_command_sessions')->where('user_id', $userId)->delete();
+            return TelegramReplyPayload::withMarkup($reply, ['remove_keyboard' => true]);
+        }
+
+        DB::table('telegram_command_sessions')->where('user_id', $userId)->delete();
+        return null;
+    }
+
+    /** @param array<int, array<int, string>> $rows
+     *  @return array<string, mixed>
+     */
+    private function moneyAddKeyboard(array $rows): array
+    {
+        $keyboard = array_map(
+            static fn (array $row): array => array_map(static fn (string $text): array => ['text' => $text], $row),
+            $rows,
+        );
+        $keyboard[] = [['text' => 'Batal']];
+
+        return [
+            'keyboard' => $keyboard,
+            'resize_keyboard' => true,
+            'one_time_keyboard' => true,
+            'input_field_placeholder' => 'Pilih atau ketik jawaban',
+        ];
+    }
+
+    /** @param array<string, string> $data */
+    private function updateMoneyAddSession(int $userId, string $chatId, string $flow, array $data): void
+    {
+        DB::table('telegram_command_sessions')->where('user_id', $userId)->update([
+            'chat_id' => $chatId,
+            'flow_key' => $flow,
+            'data_json' => json_encode($data, JSON_THROW_ON_ERROR),
+            'expires_at' => now()->addMinutes(30),
+            'updated_at' => now(),
+        ]);
     }
 
     private function listTodos(int $userId, string $date): string

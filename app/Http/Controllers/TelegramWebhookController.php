@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Services\TelegramCommandService;
+use App\Services\TelegramReplyPayload;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -61,11 +62,17 @@ class TelegramWebhookController extends Controller
                     $commands->clearReply($update['update_id'], $userId);
                 }
 
-                return response()->json([
+                $telegramReply = TelegramReplyPayload::decode($reply);
+                $response = [
                     'method' => 'sendMessage',
                     'chat_id' => $chatId,
-                    'text' => mb_substr($reply, 0, 4096),
-                ]);
+                    'text' => mb_substr($telegramReply['text'] ?? $reply, 0, 4096),
+                ];
+                if (is_array($telegramReply['reply_markup'] ?? null)) {
+                    $response['reply_markup'] = $telegramReply['reply_markup'];
+                }
+
+                return response()->json($response);
             }
         } catch (Throwable $error) {
             Log::error('Telegram webhook update could not be processed.', [

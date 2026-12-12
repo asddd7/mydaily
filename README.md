@@ -274,11 +274,13 @@ TELEGRAM_WEBHOOK_SECRET=
 
 Apply the Telegram schema migrations and deploy the application over HTTPS.
 The first migration creates the tables if it has not already run; the second
-adds retry-safe reply data to an existing installation:
+adds retry-safe reply data to an existing installation. The third adds the
+temporary state used by interactive finance commands:
 
 ```sh
 php artisan migrate --path=database/migrations/2026_12_08_000001_create_telegram_bot_tables.php
 php artisan migrate --path=database/migrations/2026_12_08_000002_add_reply_data_to_telegram_inbound_updates.php
+php artisan migrate --path=database/migrations/2026_12_12_000001_create_telegram_command_sessions_table.php
 ```
 
 Configure the Cloudflare Worker as described above, then register its webhook
@@ -306,8 +308,10 @@ Task commands include `/tasks`, `/task_add <judul>` (deadline today),
 
 Finance commands include `/money_summary [YYYY-MM]`,
 `/money_history [YYYY-MM]`,
-`/money_add <income|expense> <cash|online> <jumlah> [YYYY-MM-DD] <kategori> [| catatan]`,
-`/money_delete <id> KONFIRMASI`, and
+`/money_add` opens buttons to choose income/expense and cash/online, then asks
+for the amount and category. The full form
+`/money_add <income|expense> <cash|online> <jumlah> [YYYY-MM-DD] <kategori> [| catatan]`
+is still supported. Other commands include `/money_delete <id> KONFIRMASI` and
 `/money_limit <cash|online> <jumlah>`. Transaction amounts use digits with an
 optional decimal point, such as `25000` or `25000.50`.
 

@@ -925,6 +925,27 @@ async function downloadTelegramMedia(request, env, origin) {
     });
 }
 
+function telegramMessagePayload(reply) {
+    const prefix = '__MYDAILY_TELEGRAM_REPLY_V1__:';
+    if (typeof reply !== 'string' || !reply.startsWith(prefix)) return { text: reply };
+
+    try {
+        const encoded = reply.slice(prefix.length);
+        const binary = atob(encoded);
+        const bytes = Uint8Array.from(binary, character => character.charCodeAt(0));
+        const payload = JSON.parse(new TextDecoder().decode(bytes));
+        if (typeof payload?.text !== 'string') return { text: reply };
+        return {
+            text: payload.text,
+            ...(payload.reply_markup && typeof payload.reply_markup === 'object'
+                ? { reply_markup: payload.reply_markup }
+                : {}),
+        };
+    } catch {
+        return { text: reply };
+    }
+}
+
 async function completeTelegramUpdate(request, env, origin) {
     const claims = await verifyTelegramTicket(request, env);
     if (!claims) return json({ error: 'Unauthorized' }, 401, origin);
@@ -969,10 +990,11 @@ async function completeTelegramUpdate(request, env, origin) {
         let response;
         let result;
         try {
+            const message = telegramMessagePayload(reply);
             response = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
                 method: 'POST',
                 headers: { 'content-type': 'application/json' },
-                body: JSON.stringify({ chat_id: update.chat_id, text: reply }),
+                body: JSON.stringify({ chat_id: update.chat_id, ...message }),
             });
             result = await response.json();
         } catch {
