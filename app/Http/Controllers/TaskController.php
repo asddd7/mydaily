@@ -96,7 +96,6 @@ class TaskController extends Controller
                 ->filter()
                 ->implode(', ');
         }
-        $dailyTodos = $todosByDate->only($weekDateStrings->all())->flatten(1);
         $knownCategories = DB::table('tugas')
             ->where('user_id', $userId)
             ->whereNull('parent_id')
@@ -124,9 +123,13 @@ class TaskController extends Controller
             'date' => ['sometimes', 'date'],
             'q' => ['sometimes', 'nullable', 'string', 'max:100'],
             'category' => ['sometimes', 'nullable', 'string', Rule::in(array_keys($categoryOptions))],
+            'task_relation' => ['sometimes', 'nullable', 'string', Rule::in(['with_todos', 'without_todos'])],
+            'todo_relation' => ['sometimes', 'nullable', 'string', Rule::in(['related', 'standalone'])],
         ]);
         $search = trim($filters['q'] ?? '');
         $category = $filters['category'] ?? '';
+        $taskRelation = $filters['task_relation'] ?? '';
+        $todoRelation = $filters['todo_relation'] ?? '';
         $showAll = $request->boolean('show_all');
         $tasks = DB::table('tugas')
             ->where('user_id', $userId)
@@ -134,6 +137,24 @@ class TaskController extends Controller
             ->when(!$showAll, fn ($query) => $query->where('selesai', 0))
             ->when(isset($filters['date']), fn ($query) => $query->whereDate('deadline', $filters['date']))
             ->when($category !== '', fn ($query) => $query->where('kategori', $category))
+            ->when($taskRelation === 'with_todos', function ($query) use ($userId): void {
+                $query->whereExists(function ($subquery) use ($userId): void {
+                    $subquery->selectRaw('1')
+                        ->from('daily_todos')
+                        ->whereColumn('daily_todos.task_id', 'tugas.id')
+                        ->where('daily_todos.user_id', $userId)
+                        ->where('daily_todos.is_deleted', false);
+                });
+            })
+            ->when($taskRelation === 'without_todos', function ($query) use ($userId): void {
+                $query->whereNotExists(function ($subquery) use ($userId): void {
+                    $subquery->selectRaw('1')
+                        ->from('daily_todos')
+                        ->whereColumn('daily_todos.task_id', 'tugas.id')
+                        ->where('daily_todos.user_id', $userId)
+                        ->where('daily_todos.is_deleted', false);
+                });
+            })
             ->when($search !== '', function ($query) use ($search, $userId): void {
                 $query->where(function ($query) use ($search, $userId): void {
                     $query->where('nama_tugas', 'like', '%'.$search.'%')
@@ -149,6 +170,22 @@ class TaskController extends Controller
             ->orderBy('deadline')
             ->orderBy('urutan')
             ->get();
+        $taskNames = $taskOptions->keyBy('id');
+        $todosByDate = $todosByDate->map(function ($todos) use ($todoRelation, $taskNames) {
+            return $todos
+                ->filter(fn ($todo): bool => $todoRelation === 'related'
+                    ? $todo->task_id !== null
+                    : ($todoRelation === 'standalone' ? $todo->task_id === null : true))
+                ->map(function ($todo) use ($taskNames) {
+                    $todo->task_name = $todo->task_id !== null
+                        ? $taskNames->get($todo->task_id)?->nama_tugas
+                        : null;
+
+                    return $todo;
+                })
+                ->values();
+        });
+        $dailyTodos = $todosByDate->only($weekDateStrings->all())->flatten(1);
 
         $subtasks = DB::table('tugas')
             ->where('user_id', $userId)
@@ -190,6 +227,8 @@ class TaskController extends Controller
             'search' => $search,
             'category' => $category,
             'categoryOptions' => $categoryOptions,
+            'taskRelation' => $taskRelation,
+            'todoRelation' => $todoRelation,
             'taskOptions' => $taskOptions,
             'requestedTodoTaskId' => $requestedTodoTaskId,
             'showAll' => $showAll,

@@ -276,6 +276,35 @@
 .daily-todos-expanded-heading > span { color: var(--daily-todo-muted); font-size: 12px; }
 .daily-todos-week-view-heading { display: grid; gap: 16px; }
 .daily-todos-week-view-heading h2 { margin: 3px 0 0; color: var(--daily-todo-ink); font-size: clamp(20px, 3vw, 28px); }
+.daily-todos-relation-filter {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    padding: 10px;
+    border: 1px solid #e7edf5;
+    border-radius: 13px;
+    background: linear-gradient(135deg, #f8fbff, #fff 70%);
+}
+.daily-todos-relation-filter label {
+    display: flex;
+    min-height: 44px;
+    align-items: center;
+    gap: 8px;
+    color: #64748b;
+    font-size: 12px;
+    font-weight: 700;
+}
+.daily-todos-relation-filter select {
+    min-height: 42px;
+    padding: 7px 28px 7px 10px;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    background: #fff;
+    color: #1e293b;
+    font: inherit;
+    font-size: 13px;
+}
 .content .daily-todos-page a.daily-todos-back-link { display: inline-flex; width: fit-content; align-items: center; gap: 8px; color: #426fa9; font-size: 13px; font-weight: 700; text-decoration: none; }
 .content .daily-todos-page a.daily-todos-back-link:hover { color: #245fb3; }
 
@@ -304,6 +333,7 @@
 .daily-todos-day-card .daily-todos-item { display: grid; grid-template-columns: 22px minmax(0, 1fr) 28px 28px; align-items: center; column-gap: 10px; row-gap: 5px; padding: 7px 5px; }
 .daily-todos-day-card .daily-todos-item-title { grid-column: 2; font-size: 11px; line-height: 1.4; }
 .daily-todos-day-card .daily-todos-item-type { grid-column: 2 / 3; grid-row: 2; font-size: 9px; }
+.daily-todos-day-card .daily-todos-item-task { grid-column: 2 / 3; grid-row: 3; font-size: 9px; }
 .daily-todos-day-card .daily-todos-edit { grid-column: 3; grid-row: 1; }
 .daily-todos-day-card .daily-todos-item > form:last-child { grid-column: 4; grid-row: 1; }
 .daily-todos-day-card > .daily-todos-list .daily-todos-delete { grid-column: 4; grid-row: 1; }
@@ -326,6 +356,7 @@
     .daily-todos-day-card .daily-todos-item { display: grid; grid-template-columns: 27px minmax(0, 1fr) 28px 28px; align-items: center; min-height: 48px; column-gap: 12px; row-gap: 6px; padding: 8px; }
     .daily-todos-day-card .daily-todos-item-title { font-size: 13px; }
     .daily-todos-day-card .daily-todos-item-type { grid-column: 2 / 3; grid-row: 2; }
+    .daily-todos-day-card .daily-todos-item-task { grid-column: 2 / 3; grid-row: 3; }
     .daily-todos-day-card .daily-todos-edit { grid-column: 3; grid-row: 1; }
     .daily-todos-day-card .daily-todos-item > form:last-child { grid-column: 4; grid-row: 1; }
     .daily-todos-day-card > .daily-todos-list .daily-todos-delete { grid-column: 4; grid-row: 1; }
@@ -569,6 +600,16 @@
     font-size: 10px;
     font-weight: 750;
     letter-spacing: .02em;
+}
+
+.daily-todos-item-task {
+    display: inline-flex;
+    width: fit-content;
+    align-items: center;
+    gap: 4px;
+    color: #2563eb;
+    font-size: 10px;
+    font-weight: 700;
 }
 
 .daily-todos-item-title {

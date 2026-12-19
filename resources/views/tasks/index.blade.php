@@ -95,6 +95,23 @@
                 <span>{{ $dailyTodos->count() }} to-do</span>
             </div>
         </div>
+        <form method="get" action="{{ route('tasks.index') }}" class="daily-todos-relation-filter">
+            <input type="hidden" name="view" value="todos">
+            <input type="hidden" name="todo_week" value="{{ $selectedWeekStart->toDateString() }}">
+            <input type="hidden" name="todo_date" value="{{ $todoDate }}">
+            <label>
+                <span>Relasi Task</span>
+                <select name="todo_relation" aria-label="Filter relasi task pada to-do">
+                    <option value="">Semua to-do</option>
+                    <option value="related" @selected($todoRelation === 'related')>Terkait Task</option>
+                    <option value="standalone" @selected($todoRelation === 'standalone')>Tanpa Task</option>
+                </select>
+            </label>
+            <button class="task-secondary-button" type="submit">Filter</button>
+            @if ($todoRelation !== '')
+                <a class="task-search-clear" href="{{ route('tasks.index', ['view' => 'todos', 'todo_week' => $selectedWeekStart->toDateString(), 'todo_date' => $todoDate]) }}">Hapus filter</a>
+            @endif
+        </form>
         <div class="daily-todos-expanded-week">
             <div class="daily-todos-day-grid">
                 @foreach ($weekDates as $weekDate)
@@ -111,6 +128,7 @@
                                         <form method="post" action="{{ route('daily-todos.toggle', $todo->id) }}">@csrf @method('patch')<input type="hidden" name="date" value="{{ $weekDateString }}"><button class="daily-todos-check" type="submit" aria-label="{{ $todo->is_completed ? 'Tandai belum selesai' : 'Tandai selesai' }}: {{ $todo->title }}"><i class="fa-solid fa-check" aria-hidden="true"></i></button></form>
                                         <span class="daily-todos-item-title">{{ $todo->title }}</span>
                                         @if (($todo->series_recurring_type ?? 'none') !== 'none')<span class="daily-todos-item-type"><i class="fa-solid fa-repeat" aria-hidden="true"></i> {{ $todo->series_recurring_type === 'weekly_custom' ? $todo->series_recurring_days_label : (['daily' => 'Harian', 'weekly' => 'Mingguan', 'monthly' => 'Bulanan', 'yearly' => 'Tahunan'][$todo->series_recurring_type] ?? '') }}</span>@endif
+                                        @if ($todo->task_name)<span class="daily-todos-item-task"><i class="fa-solid fa-list-check" aria-hidden="true"></i> {{ $todo->task_name }}</span>@endif
                                         <button class="daily-todos-edit" type="button" data-edit-daily-todo data-todo-id="{{ $todo->id }}" data-todo-title="{{ $todo->title }}" data-task-id="{{ $todo->task_id ?? '' }}" data-recurring-type="{{ $todo->series_recurring_type ?? 'none' }}" data-recurring-days="{{ $todo->series_recurring_days ?? '' }}" data-todo-date="{{ $weekDateString }}" data-update-url="{{ route('daily-todos.update', $todo->id) }}" aria-label="Edit to-do: {{ $todo->title }}"><i class="fa-regular fa-pen-to-square" aria-hidden="true"></i></button>
                                         @if (($todo->series_recurring_type ?? 'none') !== 'none')
                                             <button class="daily-todos-delete" type="button" data-delete-daily-todo data-todo-id="{{ $todo->id }}" data-todo-date="{{ $weekDateString }}" data-delete-url="{{ route('daily-todos.destroy', $todo->id) }}" aria-label="Hapus to-do: {{ $todo->title }}"><i class="fa-regular fa-trash-can" aria-hidden="true"></i></button>
@@ -465,6 +483,7 @@
         </div>
 
         <form method="get" action="{{ route('tasks.index') }}" class="task-search-form" role="search">
+            <input type="hidden" name="view" value="tasks">
             @if ($showAll)
                 <input type="hidden" name="show_all" value="1">
             @endif
@@ -484,8 +503,16 @@
                     @endforeach
                 </select>
             </label>
+            <label class="task-relation-filter">
+                <span>Relasi To-do</span>
+                <select name="task_relation" aria-label="Filter relasi to-do pada task">
+                    <option value="">Semua task</option>
+                    <option value="with_todos" @selected($taskRelation === 'with_todos')>Punya to-do</option>
+                    <option value="without_todos" @selected($taskRelation === 'without_todos')>Tanpa to-do</option>
+                </select>
+            </label>
             <button class="task-secondary-button" type="submit">Cari</button>
-            @if ($search !== '' || $category !== '')
+            @if ($search !== '' || $category !== '' || $taskRelation !== '')
                 <a class="task-search-clear" href="{{ route('tasks.index', request()->query('date') ? ['date' => request()->query('date')] : []) }}">Hapus filter</a>
             @endif
         </form>
