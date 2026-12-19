@@ -600,6 +600,11 @@
     font-size: 11px;
 }
 
+.content .tasks-page .task-todo-progress {
+    color: #2563eb;
+    background: #eff6ff;
+}
+
 .content .tasks-page .task-meta > span {
     display: inline-flex;
     align-items: center;
@@ -1030,11 +1035,80 @@
 }
 
 .content .tasks-page .task-detail-image-section,
-.content .tasks-page .task-detail-subtasks {
+.content .tasks-page .task-detail-subtasks,
+.content .tasks-page .task-detail-todos {
     padding: 18px;
     border: 1px solid #edf1f7;
     border-radius: 13px;
     background: #fbfdff;
+}
+
+.content .tasks-page .task-detail-todo-list {
+    display: grid;
+    gap: 8px;
+    margin: 0 0 14px;
+    padding: 0;
+    list-style: none;
+}
+
+.content .tasks-page .task-detail-todo-list li {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 10px 12px;
+    border: 1px solid #edf1f7;
+    border-radius: 10px;
+    background: #fff;
+}
+
+.content .tasks-page .task-detail-todo-list li > i {
+    margin-top: 2px;
+    color: #94a3b8;
+}
+
+.content .tasks-page .task-detail-todo-list li.is-complete {
+    background: #f8fafc;
+}
+
+.content .tasks-page .task-detail-todo-list li.is-complete > i {
+    color: #16a34a;
+}
+
+.content .tasks-page .task-detail-todo-list strong,
+.content .tasks-page .task-detail-todo-list small {
+    display: block;
+}
+
+.content .tasks-page .task-detail-todo-list strong {
+    color: #334155;
+    font-size: 13px;
+}
+
+.content .tasks-page .task-detail-todo-list small {
+    margin-top: 2px;
+    color: #64748b;
+    font-size: 11px;
+}
+
+.content .tasks-page .task-detail-todo-list li.is-complete strong {
+    color: #94a3b8;
+    text-decoration: line-through;
+}
+
+.content .tasks-page .task-detail-todo-empty {
+    margin: 0 0 14px;
+    color: #64748b;
+    font-size: 13px;
+}
+
+.content .tasks-page .task-detail-todo-add {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    color: #2563eb;
+    font-size: 12px;
+    font-weight: 700;
+    text-decoration: none;
 }
 
 .content .tasks-page .task-detail-image {
@@ -1354,7 +1428,8 @@
     }
 
     .content .tasks-page .task-detail-image-section,
-    .content .tasks-page .task-detail-subtasks {
+    .content .tasks-page .task-detail-subtasks,
+    .content .tasks-page .task-detail-todos {
         padding: 14px;
     }
 

@@ -51,6 +51,40 @@
             </section>
         @endif
 
+        <section class="task-detail-todos" aria-labelledby="task-detail-todos-title">
+            <div class="task-detail-section-heading">
+                <div>
+                    <p class="tasks-eyebrow">Aksi harian</p>
+                    <h2 id="task-detail-todos-title">To-do terkait</h2>
+                </div>
+                <span>{{ $relatedTodos->where('is_completed', true)->count() }} / {{ $relatedTodos->count() }} selesai</span>
+            </div>
+
+            @if ($relatedTodos->isNotEmpty())
+                <ul class="task-detail-todo-list">
+                    @foreach ($relatedTodos as $todo)
+                        <li class="{{ $todo->is_completed ? 'is-complete' : '' }}">
+                            <i class="fa-solid {{ $todo->is_completed ? 'fa-circle-check' : 'fa-circle' }}" aria-hidden="true"></i>
+                            <div>
+                                <strong>{{ $todo->title }}</strong>
+                                <small>{{ \Illuminate\Support\Carbon::parse($todo->todo_date)->translatedFormat('d M Y') }}</small>
+                            </div>
+                        </li>
+                    @endforeach
+                </ul>
+            @else
+                <p class="task-detail-todo-empty">Belum ada to-do yang terkait dengan task ini.</p>
+            @endif
+
+            <a
+                class="task-detail-todo-add"
+                href="{{ route('tasks.index', ['view' => 'todos', 'todo_task_id' => $task->id]) }}"
+            >
+                <i class="fa-solid fa-plus" aria-hidden="true"></i>
+                Buat to-do untuk task ini
+            </a>
+        </section>
+
         <section class="task-detail-subtasks" aria-labelledby="task-detail-subtasks-title">
             <div class="task-detail-section-heading">
                 <div>

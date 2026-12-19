@@ -31,6 +31,15 @@ class DailyTodoController extends Controller
             'weekday_date' => ['required', 'date_format:Y-m-d', Rule::in($this->currentWeekDateStrings())],
             'date' => ['nullable', 'date_format:Y-m-d', Rule::in($this->currentWeekDateStrings())],
             'title' => ['required', 'string', 'max:255'],
+            'task_id' => [
+                'nullable',
+                'integer',
+                Rule::exists('tugas', 'id')->where(
+                    fn ($query) => $query
+                        ->where('user_id', $request->attributes->get('currentUser')->id)
+                        ->whereNull('parent_id')
+                ),
+            ],
             'recurring_type' => ['required', Rule::in(['none', 'daily', 'weekly_custom', 'weekly', 'monthly', 'yearly'])],
             'recurring_days' => ['required_if:recurring_type,weekly_custom', 'array', 'min:1', 'max:7'],
             'recurring_days.*' => ['required', 'integer', Rule::in([0, 1, 2, 3, 4, 5, 6])],
@@ -39,6 +48,7 @@ class DailyTodoController extends Controller
 
         DB::table('daily_todos')->insert([
             'user_id' => $request->attributes->get('currentUser')->id,
+            'task_id' => $data['task_id'] ?? null,
             'todo_date' => $todoDate,
             'title' => $data['title'],
             'recurring_type' => $data['recurring_type'],
@@ -92,6 +102,15 @@ class DailyTodoController extends Controller
         $data = $request->validate([
             'date' => ['required', 'date_format:Y-m-d', Rule::in($this->currentWeekDateStrings())],
             'title' => ['required', 'string', 'max:255'],
+            'task_id' => [
+                'nullable',
+                'integer',
+                Rule::exists('tugas', 'id')->where(
+                    fn ($query) => $query
+                        ->where('user_id', $userId)
+                        ->whereNull('parent_id')
+                ),
+            ],
             'recurring_type' => ['required', Rule::in(['none', 'daily', 'weekly_custom', 'weekly', 'monthly', 'yearly'])],
             'recurring_days' => ['required_if:recurring_type,weekly_custom', 'array', 'min:1', 'max:7'],
             'recurring_days.*' => ['required', 'integer', Rule::in([0, 1, 2, 3, 4, 5, 6])],
@@ -112,6 +131,7 @@ class DailyTodoController extends Controller
             if ($source->recurring_type !== 'none' && $applyToSeries) {
                 DB::table('daily_todos')->where('id', $sourceId)->where('user_id', $userId)->update([
                     'title' => $data['title'],
+                    'task_id' => $data['task_id'] ?? null,
                     'recurring_type' => $data['recurring_type'],
                     'recurring_days' => $data['recurring_type'] === 'weekly_custom'
                         ? implode(',', array_unique($data['recurring_days']))
@@ -120,11 +140,13 @@ class DailyTodoController extends Controller
                 ]);
                 DB::table('daily_todos')->where('recurring_source_id', $sourceId)->where('user_id', $userId)->update([
                     'title' => $data['title'],
+                    'task_id' => $data['task_id'] ?? null,
                     'updated_at' => now(),
                 ]);
             } elseif ($source->recurring_type !== 'none' && $todo->recurring_source_id === null) {
                 $newSourceId = DB::table('daily_todos')->insertGetId([
                     'user_id' => $userId,
+                    'task_id' => $source->task_id,
                     'todo_date' => $source->todo_date,
                     'title' => $source->title,
                     'recurring_type' => $source->recurring_type,
@@ -140,6 +162,7 @@ class DailyTodoController extends Controller
                 ]);
                 DB::table('daily_todos')->where('id', $todo->id)->where('user_id', $userId)->update([
                     'title' => $data['title'],
+                    'task_id' => $data['task_id'] ?? null,
                     'recurring_type' => 'none',
                     'recurring_days' => null,
                     'updated_at' => now(),
@@ -147,6 +170,7 @@ class DailyTodoController extends Controller
             } else {
                 DB::table('daily_todos')->where('id', $todo->id)->where('user_id', $userId)->update([
                     'title' => $data['title'],
+                    'task_id' => $data['task_id'] ?? null,
                     'recurring_type' => $todo->recurring_source_id === null ? $data['recurring_type'] : 'none',
                     'recurring_days' => $todo->recurring_source_id === null && $data['recurring_type'] === 'weekly_custom'
                         ? implode(',', array_unique($data['recurring_days'])) : null,
@@ -235,6 +259,7 @@ class DailyTodoController extends Controller
 
             DB::table('daily_todos')->insertOrIgnore([
                 'user_id' => $userId,
+                'task_id' => $source->task_id,
                 'todo_date' => $date,
                 'title' => $source->title,
                 'recurring_type' => 'none',

@@ -46,9 +46,21 @@ class TaskController extends Controller
         $weekDates = collect(range(0, 6))->map(fn (int $offset): Carbon => $selectedWeekStart->copy()->addDays($offset));
         $weekDateStrings = $weekDates->map(fn (Carbon $date): string => $date->toDateString());
         $defaultTodoDate = $selectedWeekStart->isSameWeek($today, Carbon::MONDAY) ? $today->toDateString() : $selectedWeekStart->toDateString();
-        $todoDateInput = $request->validate([
+        $todoQuery = $request->validate([
             'todo_date' => ['sometimes', 'date_format:Y-m-d'],
-        ])['todo_date'] ?? $defaultTodoDate;
+            'todo_task_id' => [
+                'sometimes',
+                'nullable',
+                'integer',
+                Rule::exists('tugas', 'id')->where(
+                    fn ($query) => $query
+                        ->where('user_id', $userId)
+                        ->whereNull('parent_id')
+                ),
+            ],
+        ]);
+        $todoDateInput = $todoQuery['todo_date'] ?? $defaultTodoDate;
+        $requestedTodoTaskId = $todoQuery['todo_task_id'] ?? null;
         $todoDate = $weekDateStrings->contains($todoDateInput)
             ? $todoDateInput
             : $selectedWeekStart->toDateString();
@@ -99,6 +111,14 @@ class TaskController extends Controller
                 $categoryOptions[$knownCategory] = ucfirst($knownCategory);
             }
         }
+        $taskOptions = DB::table('tugas')
+            ->where('user_id', $userId)
+            ->whereNull('parent_id')
+            ->orderBy('selesai')
+            ->orderByRaw('deadline IS NULL')
+            ->orderBy('deadline')
+            ->orderBy('urutan')
+            ->get(['id', 'nama_tugas', 'deadline', 'selesai']);
 
         $filters = $request->validate([
             'date' => ['sometimes', 'date'],
@@ -136,6 +156,14 @@ class TaskController extends Controller
             ->orderBy('id')
             ->get()
             ->groupBy('parent_id');
+        $todoCounts = DB::table('daily_todos')
+            ->where('user_id', $userId)
+            ->whereIn('task_id', $tasks->pluck('id'))
+            ->where('is_deleted', false)
+            ->selectRaw('task_id, COUNT(*) AS total, SUM(is_completed) AS completed')
+            ->groupBy('task_id')
+            ->get()
+            ->keyBy('task_id');
 
         if ($search !== '') {
             foreach ($tasks as $task) {
@@ -150,6 +178,7 @@ class TaskController extends Controller
         return view('tasks.index', [
             'tasks' => $tasks,
             'subtasks' => $subtasks,
+            'todoCounts' => $todoCounts,
             'dailyTodos' => $dailyTodos,
             'todoDate' => $todoDate,
             'weekDates' => $weekDates,
@@ -161,6 +190,8 @@ class TaskController extends Controller
             'search' => $search,
             'category' => $category,
             'categoryOptions' => $categoryOptions,
+            'taskOptions' => $taskOptions,
+            'requestedTodoTaskId' => $requestedTodoTaskId,
             'showAll' => $showAll,
         ]);
     }
@@ -180,8 +211,15 @@ class TaskController extends Controller
             ->where('user_id', $userId)
             ->orderBy('id')
             ->get();
+        $relatedTodos = DB::table('daily_todos')
+            ->where('user_id', $userId)
+            ->where('task_id', $task->id)
+            ->where('is_deleted', false)
+            ->orderByDesc('todo_date')
+            ->orderBy('id')
+            ->get();
 
-        return view('tasks.show', compact('task', 'subtasks'));
+        return view('tasks.show', compact('task', 'subtasks', 'relatedTodos'));
     }
 
 
