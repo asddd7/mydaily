@@ -8,6 +8,11 @@ class GameController extends Controller
 {
     public function index(): View
     {
+        $workerBaseUrl = rtrim((string) config('services.cloudflare_push.url'), '/');
+        $arknightsApiUrl = filter_var($workerBaseUrl, FILTER_VALIDATE_URL)
+            && str_starts_with($workerBaseUrl, 'https://')
+            ? $workerBaseUrl.'/games/arknights'
+            : null;
         $games = [
             [
                 'key' => 'arknights',
@@ -95,6 +100,9 @@ class GameController extends Controller
             ],
         ];
 
-        return view('games.index', ['games' => $games]);
+        return view('games.index', [
+            'games' => $games,
+            'arknightsApiUrl' => $arknightsApiUrl,
+        ]);
     }
 }

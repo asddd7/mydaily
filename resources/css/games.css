@@ -140,6 +140,38 @@
     font-size: 12px;
 }
 
+.games-source-badge {
+    display: inline-flex;
+    margin-top: 7px;
+    padding: 4px 8px;
+    border-radius: 999px;
+    background: #e0f2fe;
+    color: #0369a1;
+    font-size: 9px;
+    font-weight: 900;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+}
+
+.games-api-status {
+    margin: 12px 14px 0;
+    padding: 9px 11px;
+    border-radius: 10px;
+    background: #eff6ff;
+    color: #1d4ed8;
+    font-size: 11px;
+}
+
+.games-api-status[data-state="stale"] {
+    background: #fff7ed;
+    color: #c2410c;
+}
+
+.games-api-status[data-state="error"] {
+    background: #fef2f2;
+    color: #b91c1c;
+}
+
 .games-card-items {
     display: grid;
     gap: 10px;

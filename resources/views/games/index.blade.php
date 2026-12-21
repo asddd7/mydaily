@@ -14,11 +14,11 @@
             <h1>Game</h1>
             <p>Pantau event dan misi yang sedang berjalan dari satu halaman.</p>
         </div>
-        <span class="games-demo-badge"><i class="fa-solid fa-flask" aria-hidden="true"></i> Data contoh</span>
+        <span class="games-demo-badge"><i class="fa-solid fa-flask" aria-hidden="true"></i> Arknights: API resmi</span>
     </section>
 
     <p class="games-api-note">
-        Halaman ini masih memakai data contoh. Pengambilan API resmi akan ditambahkan setelah tata letak dan countdown selesai.
+        Arknights mengambil data dari API resmi melalui Cloudflare Worker. Game lain masih memakai data contoh.
     </p>
 
     <div class="games-filter" role="group" aria-label="Filter game">
@@ -32,16 +32,32 @@
 
     <div class="games-grid">
         @foreach ($games as $game)
-            <article class="games-card" data-game-card="{{ $game['key'] }}" style="--game-accent: {{ $game['accent'] }}">
+            <article
+                class="games-card"
+                data-game-card="{{ $game['key'] }}"
+                @if ($game['key'] === 'arknights') data-game-api-url="{{ $arknightsApiUrl }}" @endif
+                style="--game-accent: {{ $game['accent'] }}"
+            >
                 <header class="games-card-header">
                     <span class="games-card-logo" aria-hidden="true">{{ $game['short_name'] }}</span>
                     <div>
                         <h2>{{ $game['name'] }}</h2>
                         <p>{{ $game['description'] }}</p>
+                        @if ($game['key'] === 'arknights')
+                            <span class="games-source-badge" data-game-source-badge>Menunggu API</span>
+                        @endif
                     </div>
                 </header>
 
-                <div class="games-card-items">
+                <p class="games-api-status" data-game-api-status @if ($game['key'] !== 'arknights') hidden @endif>
+                    @if ($arknightsApiUrl)
+                        Mengambil event Arknights...
+                    @else
+                        Worker belum dikonfigurasi; data contoh ditampilkan.
+                    @endif
+                </p>
+
+                <div class="games-card-items" data-game-items>
                     @foreach ($game['items'] as $item)
                         <section class="games-item">
                             <div class="games-item-heading">

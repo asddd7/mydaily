@@ -1047,6 +1047,226 @@ async function cleanupTelegramUpdates(env) {
         .bind(cutoff).run();
 }
 
+const arknightsMonths = {
+    january: 0,
+    february: 1,
+    march: 2,
+    april: 3,
+    may: 4,
+    june: 5,
+    july: 6,
+    august: 7,
+    september: 8,
+    october: 9,
+    november: 10,
+    december: 11,
+};
+
+function decodeHtmlEntities(value) {
+    return value
+        .replace(/&nbsp;/gi, ' ')
+        .replace(/&ndash;/gi, '–')
+        .replace(/&mdash;/gi, '—')
+        .replace(/&amp;/gi, '&')
+        .replace(/&quot;/gi, '"')
+        .replace(/&#039;|&apos;/gi, "'")
+        .replace(/&#x([0-9a-f]+);/gi, (_, hex) => String.fromCodePoint(parseInt(hex, 16)))
+        .replace(/&#(\d+);/g, (_, decimal) => String.fromCodePoint(parseInt(decimal, 10)));
+}
+
+function stripHtml(value) {
+    return decodeHtmlEntities(String(value || '').replace(/<[^>]*>/g, ' '))
+        .replace(/\s+/g, ' ')
+        .trim();
+}
+
+function parseArknightsDate(value, utcOffset) {
+    const dateMatch = value.match(/^([A-Za-z]+) (\d{1,2}), (\d{4}), (\d{2}):(\d{2})$/);
+    const offsetMatch = utcOffset.match(/^UTC([+-])(\d{1,2})$/);
+    if (!dateMatch || !offsetMatch) return null;
+
+    const month = arknightsMonths[dateMatch[1].toLowerCase()];
+    if (month === undefined) return null;
+    const offsetHours = Number(offsetMatch[2]) * (offsetMatch[1] === '+' ? 1 : -1);
+    const utcTimestamp = Date.UTC(
+        Number(dateMatch[3]),
+        month,
+        Number(dateMatch[2]),
+        Number(dateMatch[4]),
+        Number(dateMatch[5]),
+    ) - offsetHours * 3_600_000;
+
+    return new Date(utcTimestamp).toISOString();
+}
+
+function extractArknightsDurations(content) {
+    const text = stripHtml(content);
+    const pattern = /(EVENT STAGES DURATION|DURATION)\s*:?\s*([A-Za-z]+ \d{1,2}, \d{4}, \d{2}:\d{2})\s*(?:[–-]\s*([A-Za-z]+ \d{1,2}, \d{4}, \d{2}:\d{2}))?\s*\(UTC([+-]\d{1,2})\)/gi;
+    const durations = [];
+    let match;
+
+    while ((match = pattern.exec(text)) !== null) {
+        if (!match[3]) continue;
+        const startsAt = parseArknightsDate(match[2], `UTC${match[4]}`);
+        const endsAt = parseArknightsDate(match[3], `UTC${match[4]}`);
+        if (!startsAt || !endsAt) continue;
+
+        durations.push({
+            label: match[1].toLowerCase(),
+            starts_at: startsAt,
+            ends_at: endsAt,
+        });
+    }
+
+    return durations;
+}
+
+function nextArknightsReset(now) {
+    const resetAt = Date.UTC(
+        now.getUTCFullYear(),
+        now.getUTCMonth(),
+        now.getUTCDate(),
+        11,
+    );
+    const nextReset = now.getTime() >= resetAt
+        ? resetAt + 86_400_000
+        : resetAt;
+
+    return new Date(nextReset).toISOString();
+}
+
+function parseArknightsRows(rows, now) {
+    const events = [];
+    const nowTimestamp = now.getTime();
+
+    for (const row of rows || []) {
+        if (!row || !['event', 'contest'].includes(String(row.type || '').toLowerCase())) continue;
+        const durations = extractArknightsDurations(row.content);
+        const description = stripHtml(row.content).slice(0, 180);
+        const seenDurations = new Set();
+
+        durations.forEach((duration, index) => {
+            const start = Date.parse(duration.starts_at);
+            const end = Date.parse(duration.ends_at);
+            if (!Number.isFinite(start) || !Number.isFinite(end) || start > nowTimestamp || end <= nowTimestamp) return;
+            const durationKey = `${duration.starts_at}|${duration.ends_at}`;
+            if (seenDurations.has(durationKey)) return;
+            seenDurations.add(durationKey);
+
+            events.push({
+                id: `arknights-${row.id}-${index}`,
+                type: 'event',
+                title: String(row.title || 'Arknights Event'),
+                description: duration.label === 'event stages duration'
+                    ? `Event stages · ${description}`
+                    : `Jadwal event · ${description}`,
+                starts_at: duration.starts_at,
+                ends_at: duration.ends_at,
+                source: 'arknights.global',
+            });
+        });
+    }
+
+    events.sort((left, right) => Date.parse(left.ends_at) - Date.parse(right.ends_at));
+
+    return [
+        ...events,
+        {
+            id: 'arknights-daily-reset',
+            type: 'mission',
+            title: 'Daily Mission Reset',
+            description: 'Reset misi harian Arknights (04:00 UTC-7).',
+            starts_at: now.toISOString(),
+            ends_at: nextArknightsReset(now),
+            source: 'local_schedule',
+        },
+    ];
+}
+
+async function readArknightsCache(env) {
+    try {
+        const cache = await env.DB.prepare(
+            'SELECT payload_json, updated_at FROM arknights_news_cache WHERE cache_key = ?',
+        ).bind('latest').first();
+        if (!cache) return null;
+
+        return {
+            payload: JSON.parse(cache.payload_json),
+            updatedAt: Date.parse(cache.updated_at),
+        };
+    } catch (error) {
+        console.error('Arknights cache read failed', error?.message || 'unknown');
+        return null;
+    }
+}
+
+async function cacheArknightsPayload(env, payload) {
+    try {
+        await env.DB.prepare(`
+            INSERT INTO arknights_news_cache (cache_key, payload_json, updated_at)
+            VALUES (?, ?, ?)
+            ON CONFLICT(cache_key) DO UPDATE SET
+                payload_json = excluded.payload_json,
+                updated_at = excluded.updated_at
+        `).bind('latest', JSON.stringify(payload), payload.updated_at).run();
+    } catch (error) {
+        console.error('Arknights cache write failed', error?.message || 'unknown');
+    }
+}
+
+async function fetchArknightsPayload(env) {
+    const cached = await readArknightsCache(env);
+    const now = new Date();
+    const cacheFresh = cached
+        && Number.isFinite(cached.updatedAt)
+        && now.getTime() - cached.updatedAt < 15 * 60_000;
+
+    if (cacheFresh) {
+        return { ...cached.payload, stale: false };
+    }
+
+    try {
+        const response = await fetch(
+            'https://arknights.global/api/resource/news/list?index=1&size=20&type=latest',
+            { headers: { accept: 'application/json' } },
+        );
+        if (!response.ok) throw new Error(`Arknights API returned ${response.status}.`);
+
+        const data = await response.json();
+        if (data?.code !== 0 || !Array.isArray(data?.data?.rows)) {
+            throw new Error('Arknights API returned an invalid payload.');
+        }
+
+        const payload = {
+            items: parseArknightsRows(data.data.rows, now),
+            source: 'arknights.global',
+            updated_at: now.toISOString(),
+            stale: false,
+        };
+        await cacheArknightsPayload(env, payload);
+
+        return payload;
+    } catch (error) {
+        console.error('Arknights API fetch failed', error?.message || 'unknown');
+        if (cached?.payload) {
+            return {
+                ...cached.payload,
+                stale: true,
+                cache_updated_at: new Date(cached.updatedAt).toISOString(),
+            };
+        }
+        throw error;
+    }
+}
+
+async function arknightsGameData(env, origin) {
+    try {
+        return json(await fetchArknightsPayload(env), 200, origin);
+    } catch {
+        return json({ error: 'Arknights API is temporarily unavailable' }, 502, origin);
+    }
+}
+
 export default {
     async fetch(request, env) {
         const url = new URL(request.url);
@@ -1069,6 +1289,9 @@ export default {
         if (origin && !origins.has(origin)) return json({ error: 'Origin not allowed' }, 403);
         if (url.pathname === '/health' && request.method === 'GET') {
             return json({ ok: true, service: 'mydaily-push-reminders' }, 200, corsOrigin);
+        }
+        if (url.pathname === '/games/arknights' && request.method === 'GET') {
+            return arknightsGameData(env, corsOrigin);
         }
         if (url.pathname === '/telegram/webhook' && request.method === 'POST') {
             return receiveTelegramUpdate(request, env, corsOrigin);

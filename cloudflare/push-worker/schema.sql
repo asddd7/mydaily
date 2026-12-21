@@ -80,3 +80,9 @@ CREATE TABLE IF NOT EXISTS telegram_notification_deliveries (
 
 CREATE INDEX IF NOT EXISTS telegram_notification_deliveries_sent_idx
     ON telegram_notification_deliveries(sent_at);
+
+CREATE TABLE IF NOT EXISTS arknights_news_cache (
+    cache_key TEXT PRIMARY KEY NOT NULL,
+    payload_json TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);

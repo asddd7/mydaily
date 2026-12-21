@@ -176,6 +176,13 @@ to sign short-lived, per-user browser tickets.
 MySQL remains the source of truth. D1 stores the current reminder snapshot,
 delivery markers, and temporary Telegram queue entries.
 
+The same Worker also serves `GET /games/arknights` for the Game page. It calls
+the public Arknights global news API, parses active event durations, caches the
+response in D1 for 15 minutes, and returns the last cache if the API is
+temporarily unavailable. The browser reads this endpoint directly from the
+Worker, so InfinityFree does not need to make an outbound API request. Apply
+the additive `0005_arknights_news_cache.sql` migration before using this route.
+
 Build the latest frontend assets with `npm run build`, then upload the changed
 Laravel files and the complete `public/build` directory to InfinityFree.
 
