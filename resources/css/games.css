@@ -223,7 +223,7 @@
 
 .content .games-page .games-card-items {
     display: grid;
-    flex: 1;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
     gap: 12px;
     min-width: 0;
     box-sizing: border-box;
@@ -309,6 +309,10 @@
     .content .games-page .games-grid {
         grid-template-columns: 1fr;
     }
+
+    .content .games-page .games-card-items {
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+    }
 }
 
 @media (max-width: 760px) {
@@ -341,6 +345,11 @@
 
     .content .games-page .games-filter-button {
         flex: 0 0 auto;
+    }
+
+    .content .games-page .games-card-items {
+        grid-template-columns: 1fr;
+        padding: 12px;
     }
 
     .content .games-page .games-card:hover {
@@ -389,6 +398,10 @@
 
     .content .games-page .games-api-status {
         margin: 12px 12px 0;
+    }
+
+    .content .games-page .games-card-items {
+        padding: 12px;
     }
 
     .content .games-page .games-item {
