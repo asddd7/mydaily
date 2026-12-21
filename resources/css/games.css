@@ -138,22 +138,6 @@
     transition: border-color .18s ease, box-shadow .18s ease, transform .18s ease;
 }
 
-.content .games-page .games-card[data-game-card="arknights"] {
-    order: 1;
-}
-
-.content .games-page .games-card[data-game-card="endfield"] {
-    order: 2;
-}
-
-.content .games-page .games-card[data-game-card="starrail"] {
-    order: 3;
-}
-
-.content .games-page .games-card[data-game-card="silver-palace"] {
-    order: 4;
-}
-
 .content .games-page .games-card:hover {
     border-color: #d8e1ee;
     box-shadow: 0 14px 34px rgb(15 23 42 / 8%);
