@@ -4,6 +4,16 @@
 
 @push('styles')
     @vite('resources/css/games.css')
+    <style>
+        .content .games-page .games-grid { display: flex !important; flex-direction: column !important; min-width: 0; }
+        .content .games-page .games-card { width: 100%; min-width: 0; }
+        .content .games-page .games-card-items { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)) !important; min-width: 0; }
+        @media (max-width: 980px) {
+            .content .games-page .games-card-items { grid-template-columns: 1fr !important; }
+            .content .games-page .games-heading { align-items: flex-start; flex-direction: column; }
+            .content .games-page .games-filter { max-width: 100%; flex-wrap: nowrap; overflow-x: auto; }
+        }
+    </style>
 @endpush
 
 @section('content')

@@ -111,9 +111,9 @@
 }
 
 .content .games-page .games-grid {
-    display: grid;
+    display: flex;
+    flex-direction: column;
     min-width: 0;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
     gap: 18px;
 }
 
@@ -223,7 +223,7 @@
 
 .content .games-page .games-card-items {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 12px;
     min-width: 0;
     box-sizing: border-box;
@@ -306,12 +306,8 @@
 }
 
 @media (max-width: 980px) {
-    .content .games-page .games-grid {
-        grid-template-columns: 1fr;
-    }
-
     .content .games-page .games-card-items {
-        grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+        grid-template-columns: 1fr;
     }
 }
 
