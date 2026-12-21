@@ -8,7 +8,7 @@
 
 @section('content')
 <div class="games-page">
-    <section class="games-heading">
+    <section class="card games-heading">
         <div>
             <p class="games-eyebrow">Jadwal aktivitas game</p>
             <h1>Game</h1>
@@ -17,11 +17,11 @@
         <span class="games-demo-badge"><i class="fa-solid fa-flask" aria-hidden="true"></i> Arknights: API resmi</span>
     </section>
 
-    <p class="games-api-note">
+    <p class="card games-api-note">
         Arknights mengambil data dari API resmi melalui Cloudflare Worker. Game lain masih memakai data contoh.
     </p>
 
-    <div class="games-filter" role="group" aria-label="Filter game">
+    <div class="card games-filter" role="group" aria-label="Filter game">
         <button type="button" class="games-filter-button is-active" data-game-filter="all">Semua game</button>
         @foreach ($games as $game)
             <button type="button" class="games-filter-button" data-game-filter="{{ $game['key'] }}">
@@ -33,7 +33,7 @@
     <div class="games-grid">
         @foreach ($games as $game)
             <article
-                class="games-card"
+                class="card games-card"
                 data-game-card="{{ $game['key'] }}"
                 @if ($game['key'] === 'arknights') data-game-api-url="{{ $arknightsApiUrl }}" @endif
                 style="--game-accent: {{ $game['accent'] }}"
