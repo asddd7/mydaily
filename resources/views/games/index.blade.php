@@ -7,8 +7,8 @@
 @endpush
 
 @section('content')
-<div class="games-page" style="display:flex; flex-direction:column;">
-    <section class="card games-heading" style="order:1;">
+<div class="games-page">
+    <section class="card games-heading">
         <div>
             <p class="games-eyebrow">Jadwal aktivitas game</p>
             <h1>Game</h1>
@@ -17,11 +17,11 @@
         <span class="games-demo-badge"><i class="fa-solid fa-flask" aria-hidden="true"></i> Arknights: API resmi</span>
     </section>
 
-    <p class="card games-api-note" style="order:2;">
+    <p class="card games-api-note">
         Arknights mengambil data dari API resmi melalui Cloudflare Worker. Game lain masih memakai data contoh.
     </p>
 
-    <div class="card games-filter" role="group" aria-label="Filter game" style="order:3;">
+    <div class="card games-filter" role="group" aria-label="Filter game">
         <button type="button" class="games-filter-button is-active" data-game-filter="all">Semua game</button>
         @foreach ($games as $game)
             <button type="button" class="games-filter-button" data-game-filter="{{ $game['key'] }}">
@@ -30,7 +30,7 @@
         @endforeach
     </div>
 
-    <div class="games-grid" style="order:4;">
+    <div class="games-grid">
         @foreach ($games as $game)
             <article
                 class="card games-card"
