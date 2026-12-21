@@ -403,6 +403,8 @@ class TaskController extends Controller
                 'reminder_at',
                 'reminder_sent_at',
                 'reminder_repeat_type',
+                'image',
+                'images',
             ]);
 
         abort_unless($currentTask, 404);
@@ -439,9 +441,46 @@ class TaskController extends Controller
                     $currentCategory,
                 ]))),
             ],
+            'remove_images' => ['sometimes', 'array'],
+            'remove_images.*' => ['required', 'string', 'max:255'],
+            'images' => ['nullable', 'array', 'max:10'],
+            'images.*' => ['image', 'mimes:jpeg,png,gif,webp', 'max:5120'],
         ]);
 
         $recurringType = $data['recurring_type'] ?? 'none';
+        $currentImageNames = is_array($currentTask->images)
+            ? $currentTask->images
+            : json_decode((string) ($currentTask->images ?? ''), true);
+        if (!is_array($currentImageNames) || $currentImageNames === []) {
+            $currentImageNames = $currentTask->image ? [$currentTask->image] : [];
+        }
+        $removeImages = array_values(array_intersect(
+            $currentImageNames,
+            $data['remove_images'] ?? [],
+        ));
+        $remainingImageNames = array_values(array_diff($currentImageNames, $removeImages));
+        $uploadedImages = array_values($request->file('images', []) ?? []);
+        $imageDirectory = base_path('uploads/tasks');
+        $newImageNames = [];
+        $newImagePaths = [];
+
+        if ($uploadedImages !== []) {
+            File::ensureDirectoryExists($imageDirectory);
+            foreach ($uploadedImages as $uploadedImage) {
+                $imageName = $uploadedImage->hashName();
+                $imagePath = $imageDirectory.'/'.$imageName;
+                $uploadedImage->move($imageDirectory, $imageName);
+                $newImageNames[] = $imageName;
+                $newImagePaths[] = $imagePath;
+            }
+        }
+        $allImageNames = [...$remainingImageNames, ...$newImageNames];
+        if (count($allImageNames) > 10) {
+            foreach ($newImagePaths as $imagePath) {
+                if (File::exists($imagePath)) File::delete($imagePath);
+            }
+            return back()->withErrors(['images' => 'Maksimal 10 gambar per tugas.'])->withInput();
+        }
 
         $deadline = $removeDeadline
             ? null
@@ -459,25 +498,38 @@ class TaskController extends Controller
             ? $data['reminder_repeat_type']
             : 'once';
 
-        $updated = DB::table('tugas')
-            ->where('id', $task)
-            ->where('user_id', $userId)
-            ->whereNull('parent_id')
-            ->update([
-                'nama_tugas' => $data['nama_tugas'],
-                'deadline' => $deadline,
-                'reminder_at' => $reminderAt,
-                'reminder_repeat_type' => $reminderRepeatType,
-                'reminder_sent_at' => $reminderEnabled
-                    && $currentTask->reminder_at === $reminderAt
-                    && ($currentTask->reminder_repeat_type ?? 'once') === $reminderRepeatType
-                        ? $currentTask->reminder_sent_at
-                        : null,
-                'recurring_type' => $recurringType,
-                'kategori' => $data['kategori'],
-            ]);
+        try {
+            $updated = DB::table('tugas')
+                ->where('id', $task)
+                ->where('user_id', $userId)
+                ->whereNull('parent_id')
+                ->update([
+                    'nama_tugas' => $data['nama_tugas'],
+                    'deadline' => $deadline,
+                    'reminder_at' => $reminderAt,
+                    'reminder_repeat_type' => $reminderRepeatType,
+                    'reminder_sent_at' => $reminderEnabled
+                        && $currentTask->reminder_at === $reminderAt
+                        && ($currentTask->reminder_repeat_type ?? 'once') === $reminderRepeatType
+                            ? $currentTask->reminder_sent_at
+                            : null,
+                    'recurring_type' => $recurringType,
+                    'kategori' => $data['kategori'],
+                    'image' => $allImageNames[0] ?? null,
+                    'images' => $allImageNames !== [] ? json_encode($allImageNames, JSON_THROW_ON_ERROR) : null,
+                ]);
+        } catch (\Throwable $error) {
+            foreach ($newImagePaths as $imagePath) {
+                if (File::exists($imagePath)) File::delete($imagePath);
+            }
+            throw $error;
+        }
 
         abort_unless($updated, 404);
+        foreach ($removeImages as $removeImage) {
+            $removePath = $imageDirectory.'/'.basename($removeImage);
+            if (File::exists($removePath)) File::delete($removePath);
+        }
 
         return redirect()->route('tasks.index')
             ->with('status', 'Tugas berhasil diperbarui.');

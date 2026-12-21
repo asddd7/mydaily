@@ -622,7 +622,7 @@
                     @if ($isEditError)
                         <p class="task-dialog-error" role="alert">{{ $errors->first() }}</p>
                     @endif
-                    <form method="post" action="{{ route('tasks.update', $task->id) }}" class="task-form" data-loader-action="update">
+                    <form method="post" action="{{ route('tasks.update', $task->id) }}" class="task-form" data-loader-action="update" enctype="multipart/form-data">
                         @csrf
                         @method('put')
                         <input type="hidden" name="_form" value="task_edit">
@@ -711,6 +711,28 @@
                                 @endforeach
                             </select>
                         </label>
+                        @php($editTaskImages = is_array($task->images ?? null) ? $task->images : json_decode((string) ($task->images ?? ''), true))
+                        @php($editTaskImages = is_array($editTaskImages) && $editTaskImages !== [] ? $editTaskImages : (!empty($task->image) ? [$task->image] : []))
+                        <div class="task-field task-field-wide task-edit-images">
+                            <span>Gambar tugas</span>
+                            @if ($editTaskImages !== [])
+                                <div class="task-edit-image-list">
+                                    @foreach ($editTaskImages as $imageIndex => $imageName)
+                                        <label class="task-edit-image-item">
+                                            <img src="{{ route('tasks.image', [$task->id, 'image_index' => $imageIndex]) }}" alt="Gambar tugas {{ $imageIndex + 1 }}">
+                                            <span>
+                                                <input type="checkbox" name="remove_images[]" value="{{ $imageName }}" @checked(in_array($imageName, old('remove_images', []), true))>
+                                                Hapus gambar
+                                            </span>
+                                        </label>
+                                    @endforeach
+                                </div>
+                            @else
+                                <small>Belum ada gambar.</small>
+                            @endif
+                            <input type="file" name="images[]" accept="image/jpeg,image/png,image/gif,image/webp" multiple>
+                            <small>Pilih gambar baru untuk ditambahkan. Maksimal 10 gambar, 5 MB per gambar.</small>
+                        </div>
                         <div class="task-dialog-actions task-field-wide">
                             <button class="task-secondary-button" type="button" data-close-task-dialog>Batal</button>
                             <button class="task-primary-button" type="submit">Simpan perubahan</button>

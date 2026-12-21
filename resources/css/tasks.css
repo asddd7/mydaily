@@ -588,6 +588,42 @@
     object-fit: cover;
 }
 
+.content .tasks-page .task-edit-images {
+    display: grid;
+    gap: 10px;
+}
+
+.content .tasks-page .task-edit-image-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+}
+
+.content .tasks-page .task-edit-image-item {
+    display: grid;
+    gap: 8px;
+    padding: 8px;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    background: #fff;
+}
+
+.content .tasks-page .task-edit-image-item img {
+    width: 100%;
+    height: 110px;
+    border-radius: 8px;
+    object-fit: cover;
+}
+
+.content .tasks-page .task-edit-image-item span {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: #b91c1c;
+    font-size: 11px;
+    font-weight: 700;
+}
+
 .content .tasks-page .is-complete {
     color: #94a3b8;
     text-decoration: line-through;
