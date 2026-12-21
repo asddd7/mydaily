@@ -146,6 +146,9 @@
     display: flex;
     align-items: center;
     gap: 14px;
+    position: relative !important;
+    inset: auto !important;
+    z-index: auto !important;
     min-width: 0;
     box-sizing: border-box;
     padding: 20px;
