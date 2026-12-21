@@ -107,7 +107,7 @@
 }
 
 .content .games-page .games-filter-button:hover {
-    transform: translateY(-1px);
+    transform: none;
 }
 
 .content .games-page .games-grid {
@@ -135,7 +135,7 @@
 .content .games-page .games-card:hover {
     border-color: #d8e1ee;
     box-shadow: 0 14px 34px rgb(15 23 42 / 8%);
-    transform: translateY(-2px);
+    transform: none;
 }
 
 .content .games-page .games-card[hidden] {
