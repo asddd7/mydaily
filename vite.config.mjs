@@ -24,7 +24,6 @@ export default defineConfig({
                 'resources/js/push-notifications.js',
                 'resources/js/telegram-sync.js',
                 'resources/js/telegram-test-notification.js',
-                'resources/js/game-events.js',
                 'resources/js/pwa-install.js',
                 'resources/js/money-receipt-ocr.js',
                 'resources/js/money-transaction-items.js',
