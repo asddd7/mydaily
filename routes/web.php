@@ -25,6 +25,7 @@ use App\Http\Controllers\TelegramSettingsController;
 use App\Http\Controllers\TelegramSyncController;
 use App\Http\Controllers\TelegramWebhookController;
 use App\Http\Controllers\TelegramBotCommandController;
+use App\Http\Controllers\GameController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -82,6 +83,8 @@ Route::get('/manifest.json', WebAppManifestController::class)
 Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
 Route::post('/dashboard/check-in', [DashboardController::class, 'checkIn'])->name('attendance.check-in');
 Route::post('/dashboard/check-out', [DashboardController::class, 'checkOut'])->name('attendance.check-out');
+
+Route::get('/games', [GameController::class, 'index'])->name('games.index');
 
 Route::get('/tasks', [TaskController::class, 'index'])->name('tasks.index');
 Route::post('/tasks', [TaskController::class, 'store'])->name('tasks.store');

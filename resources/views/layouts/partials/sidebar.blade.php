@@ -10,6 +10,9 @@
     <a href="{{ route('tasks.index') }}" @class(['active' => request()->routeIs('tasks.*')])>
         <i class="fa-solid fa-list-check"></i><span>Tugas &amp; To-do</span>
     </a>
+    <a href="{{ route('games.index') }}" @class(['active' => request()->routeIs('games.*')])>
+        <i class="fa-solid fa-gamepad"></i><span>Game</span>
+    </a>
     <a href="{{ route('money.index') }}" @class(['active' => request()->routeIs('money.*')])>
         <i class="fa-solid fa-wallet"></i><span>Pengatur Keuangan</span>
     </a>
