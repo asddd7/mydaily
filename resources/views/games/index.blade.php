@@ -184,6 +184,7 @@
             image.alt = '';
             image.loading = 'lazy';
             image.decoding = 'async';
+            image.referrerPolicy = 'no-referrer';
             image.fetchPriority = 'low';
             image.addEventListener('error', () => image.remove(), { once: true });
             section.append(image);
@@ -370,6 +371,7 @@
                 image.alt = '';
                 image.loading = 'lazy';
                 image.decoding = 'async';
+            image.referrerPolicy = 'no-referrer';
             image.fetchPriority = 'low';
                 image.addEventListener('load', () => {
                     loadedCount += 1;
@@ -448,6 +450,7 @@
             img.height = 40;
             img.loading = 'eager';
             img.decoding = 'async';
+            img.referrerPolicy = 'no-referrer';
             img.style.cssText = 'width:100%;height:100%;object-fit:contain;border-radius:inherit;display:block;';
             img.addEventListener('load', () => {
                 logoBox.replaceChildren(img);
@@ -644,6 +647,7 @@
                 image.alt = '';
                 image.loading = 'lazy';
                 image.decoding = 'async';
+            image.referrerPolicy = 'no-referrer';
             image.fetchPriority = 'low';
                 image.addEventListener('load', () => {
                     loadedCount += 1;
@@ -786,10 +790,11 @@
                     action: 'query',
                     prop: 'imageinfo',
                     iiprop: 'url',
+                    iiurlwidth: '600',
                     titles: filesToResolve.join('|'),
                 });
                 Object.values(fileData?.query?.pages || {}).forEach(page => {
-                    const url = page?.imageinfo?.[0]?.url || null;
+                    const url = page?.imageinfo?.[0]?.thumburl || page?.imageinfo?.[0]?.url || null;
                     if (url && url.startsWith('https://')) {
                         fileUrlMap.set(normalizeFileName(page.title), url);
                     }
@@ -820,6 +825,7 @@
                 image.alt = '';
                 image.loading = 'lazy';
                 image.decoding = 'async';
+            image.referrerPolicy = 'no-referrer';
             image.fetchPriority = 'low';
                 image.addEventListener('load', () => {
                     loadedCount += 1;
@@ -949,10 +955,11 @@
                     action: 'query',
                     prop: 'imageinfo',
                     iiprop: 'url',
+                    iiurlwidth: '600',
                     titles: filesToResolve.join('|'),
                 });
                 Object.values(fileData?.query?.pages || {}).forEach(page => {
-                    const url = page?.imageinfo?.[0]?.url || null;
+                    const url = page?.imageinfo?.[0]?.thumburl || page?.imageinfo?.[0]?.url || null;
                     if (url && url.startsWith('https://')) {
                         fileUrlMap.set(normalizeFileName(page.title), url);
                     }
@@ -983,6 +990,7 @@
                 image.alt = '';
                 image.loading = 'lazy';
                 image.decoding = 'async';
+            image.referrerPolicy = 'no-referrer';
                 image.fetchPriority = 'low';
                 image.addEventListener('load', () => {
                     loadedCount += 1;
