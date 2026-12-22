@@ -796,6 +796,169 @@
         }
     };
 
+    const cleanSilverPalaceTitle = rawTitle => {
+        const source = String(rawTitle || '').trim();
+        const parenMatch = source.match(/\(([^)]+)\)/);
+        if (parenMatch) {
+            const inside = parenMatch[1].replace(/^banner\s+/i, '').trim();
+            const before = source.replace(/\([^)]*\)/g, '').trim();
+            // Gunakan judul Inggris di dalam tanda kurung jika lebih deskriptif
+            if (inside.length >= 4 && !/^fase\s*\d+$/i.test(inside) && /^[a-z0-9\s:'\-]+$/i.test(inside)) {
+                return /^banner\s+/i.test(parenMatch[1].trim()) && before.length >= 4 ? before : inside;
+            }
+            return before;
+        }
+        return source
+            .replace(/[:\-–—]\s*(?:fase|phase)\s*\d+/gi, '')
+            .replace(/\b(?:aktivitas|event|banner)\b/gi, '')
+            .replace(/\s+/g, ' ')
+            .trim();
+    };
+
+    const loadSilverPalaceCovers = async (card, items) => {
+        const coversUrl = card.dataset.gameCoversApiUrl;
+        const container = card.querySelector('[data-game-items]');
+        if (!coversUrl || !container || !Array.isArray(items) || !items.length) return;
+
+        const statusMessage = card.querySelector('[data-game-api-status-message]');
+        const normalizeFileName = name => String(name || '')
+            .replace(/^(?:file|image):/i, '')
+            .replace(/_/g, ' ')
+            .trim()
+            .toLowerCase();
+
+        try {
+            const elements = [...container.querySelectorAll('.games-item')];
+            const targetEntries = items
+                .map((item, index) => ({
+                    item,
+                    element: elements[index],
+                    query: cleanSilverPalaceTitle(item?.title),
+                }))
+                .filter(entry => entry.element && entry.item?.type !== 'mission' && entry.query.length >= 3 && !entry.element.querySelector('.games-item-image'));
+
+            if (!targetEntries.length) return;
+
+            // 1. Cari halaman Event/Banner di Silver Palace Fandom Wiki
+            const matchedPages = await Promise.all(targetEntries.map(async entry => {
+                try {
+                    const searchData = await fetchWikiJson(coversUrl, {
+                        action: 'query',
+                        list: 'search',
+                        srsearch: entry.query,
+                        srlimit: '3',
+                    });
+                    const results = Array.isArray(searchData?.query?.search) ? searchData.query.search : [];
+                    if (!results.length) return null;
+                    const best = results.find(r => /event|banner|revelation|sign/i.test(r.title)) || results[0];
+                    return best?.title ? { ...entry, pageTitle: best.title } : null;
+                } catch {
+                    return null;
+                }
+            }));
+
+            const validMatches = matchedPages.filter(Boolean);
+            if (!validMatches.length) {
+                if (statusMessage) statusMessage.textContent = 'Aktivitas Silver Palace diperbarui; belum ada halaman Wiki yang cocok.';
+                return;
+            }
+
+            // 2. Ambil pageimages + fallback daftar gambar di halaman
+            const uniqueTitles = [...new Set(validMatches.map(m => m.pageTitle))];
+            const pageData = await fetchWikiJson(coversUrl, {
+                action: 'query',
+                prop: 'pageimages|images',
+                piprop: 'thumbnail|original',
+                pithumbsize: '480',
+                imlimit: '50',
+                redirects: '1',
+                titles: uniqueTitles.join('|'),
+            });
+
+            const pages = Object.values(pageData?.query?.pages || {});
+            const redirects = new Map((pageData?.query?.redirects || []).map(r => [normalizeFileName(r.from), normalizeFileName(r.to)]));
+            const directImageMap = new Map();
+            const fallbackFileMap = new Map();
+
+            pages.forEach(page => {
+                const key = normalizeFileName(page.title);
+                const directUrl = page?.thumbnail?.source || page?.original?.source || null;
+                if (directUrl && directUrl.startsWith('https://')) {
+                    directImageMap.set(key, directUrl);
+                    return;
+                }
+                const fileList = (page?.images || []).map(img => img.title);
+                if (fileList.length) fallbackFileMap.set(key, fileList);
+            });
+
+            const matchWithFile = validMatches.map(match => {
+                const rawKey = normalizeFileName(match.pageTitle);
+                const resolvedKey = redirects.get(rawKey) || rawKey;
+                const directUrl = directImageMap.get(resolvedKey);
+                const pickedFile = directUrl ? null : pickBestStarRailImage(fallbackFileMap.get(resolvedKey) || [], match.query);
+                return { ...match, directUrl, pickedFile };
+            });
+
+            const filesToResolve = [...new Set(matchWithFile.map(m => m.pickedFile).filter(Boolean))];
+            const fileUrlMap = new Map();
+
+            if (filesToResolve.length) {
+                const fileData = await fetchWikiJson(coversUrl, {
+                    action: 'query',
+                    prop: 'imageinfo',
+                    iiprop: 'url',
+                    titles: filesToResolve.join('|'),
+                });
+                Object.values(fileData?.query?.pages || {}).forEach(page => {
+                    const url = page?.imageinfo?.[0]?.url || null;
+                    if (url && url.startsWith('https://')) {
+                        fileUrlMap.set(normalizeFileName(page.title), url);
+                    }
+                });
+            }
+
+            let loadedCount = 0;
+            let failedCount = 0;
+            const updateImageStatus = () => {
+                if (!statusMessage || loadedCount + failedCount < matchWithFile.length) return;
+                statusMessage.textContent = failedCount
+                    ? `${loadedCount} gambar Silver Palace dimuat; ${failedCount} gambar gagal dimuat.`
+                    : `${loadedCount} gambar event Silver Palace berhasil dimuat.`;
+            };
+
+            matchWithFile.forEach(({ element, directUrl, pickedFile, pageTitle }) => {
+                const imageUrl = directUrl || (pickedFile ? fileUrlMap.get(normalizeFileName(pickedFile)) : null);
+                if (!imageUrl || !imageUrl.startsWith('https://')) {
+                    console.info('Tidak ada gambar cocok untuk halaman Silver Palace:', pageTitle);
+                    failedCount += 1;
+                    updateImageStatus();
+                    return;
+                }
+
+                const image = document.createElement('img');
+                image.className = 'games-item-image';
+                image.src = imageUrl;
+                image.alt = '';
+                image.loading = 'lazy';
+                image.decoding = 'async';
+                image.fetchPriority = 'low';
+                image.addEventListener('load', () => {
+                    loadedCount += 1;
+                    updateImageStatus();
+                }, { once: true });
+                image.addEventListener('error', () => {
+                    image.remove();
+                    failedCount += 1;
+                    updateImageStatus();
+                }, { once: true });
+                element.prepend(image);
+            });
+        } catch (error) {
+            console.warn('Silver Palace event covers could not be loaded:', error);
+            if (statusMessage) statusMessage.textContent = 'Data gambar event Silver Palace gagal diambil.';
+        }
+    };
+
     const loadCommunityActivityApi = async card => {
         const apiUrl = card.dataset.gameActivityApiUrl;
         const status = card.querySelector('[data-game-api-status]');
@@ -847,6 +1010,8 @@
                             ? activity.content.trim()
                             : '');
                     const description = [kind, descriptionValue].filter(Boolean).join(' · ');
+                    const rawImage = activity.image || activity.cover || activity.banner || activity.image_url || activity.imageUrl || null;
+                    const image = typeof rawImage === 'string' && rawImage.startsWith('https://') ? rawImage : null;
                     return {
                         type: /mission|daily task/i.test(kind) ? 'mission' : 'event',
                         title,
@@ -854,6 +1019,7 @@
                         starts_at: startsAt,
                         ends_at: endsAt,
                         end_time_text: activity.end_time_text || activity.endTimeText || null,
+                        image,
                     };
                 })
                 .filter((item, index) => item && !activities[index]?.is_livestream && (!item.ends_at || Date.parse(item.ends_at) >= Date.now()))
@@ -872,6 +1038,8 @@
                     void loadEndfieldCovers(card, items);
                 } else if (card.dataset.gameCard === 'starrail' && card.dataset.gameCoversApiUrl) {
                     void loadStarRailCovers(card, items);
+                } else if (card.dataset.gameCard === 'silver-palace' && card.dataset.gameCoversApiUrl) {
+                    void loadSilverPalaceCovers(card, items);
                 }
             }
 

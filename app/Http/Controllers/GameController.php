@@ -92,7 +92,7 @@ class GameController extends Controller
                 'accent' => '#0891b2',
                 'description' => 'Event dan misi Silver Palace.',
                 'activity_api_url' => route('games.silver-palace-activities'),
-                'covers_api_url' => 'https://silverpalace.wiki.gg/api.php',
+                'covers_api_url' => 'https://silverpalace.fandom.com/api.php',
                 'items' => [
                     [
                         'type' => 'event',
