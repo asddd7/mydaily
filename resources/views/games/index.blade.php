@@ -104,6 +104,35 @@
         });
     };
 
+    const CACHE_PREFIX = 'mydaily_games_v1_';
+    const WIKI_CACHE_TTL_MS = 30 * 60 * 1000;
+
+    const getCachedJson = key => {
+        try {
+            const raw = window.localStorage.getItem(CACHE_PREFIX + key);
+            if (!raw) return null;
+            const parsed = JSON.parse(raw);
+            if (!parsed || typeof parsed !== 'object' || Date.now() > parsed.expiresAt) {
+                window.localStorage.removeItem(CACHE_PREFIX + key);
+                return null;
+            }
+            return parsed.data;
+        } catch {
+            return null;
+        }
+    };
+
+    const setCachedJson = (key, data, ttlMs = WIKI_CACHE_TTL_MS) => {
+        try {
+            window.localStorage.setItem(CACHE_PREFIX + key, JSON.stringify({
+                expiresAt: Date.now() + ttlMs,
+                data,
+            }));
+        } catch {
+            // Abaikan jika storage penuh atau mode privat
+        }
+    };
+
     const formatDateTime = isoString => {
         const date = new Date(isoString);
         if (!Number.isFinite(date.getTime())) return 'Tanggal tidak tersedia';
@@ -155,6 +184,7 @@
             image.alt = '';
             image.loading = 'lazy';
             image.decoding = 'async';
+            image.fetchPriority = 'low';
             image.addEventListener('error', () => image.remove(), { once: true });
             section.append(image);
         }
@@ -229,15 +259,20 @@
                 limit: '500',
                 origin: '*',
             });
-            const response = await fetch(`${coversUrl}?${params}`, {
-                method: 'GET',
-                mode: 'cors',
-                credentials: 'omit',
-                cache: 'no-cache',
-                headers: { Accept: 'application/json' },
-            });
-            if (!response.ok) throw new Error(`API event Global Arknights gagal (${response.status}).`);
-            const data = await response.json();
+            const akCargoUrl = `${coversUrl}?${params}`;
+            let data = getCachedJson(akCargoUrl);
+            if (!data) {
+                const response = await fetch(akCargoUrl, {
+                    method: 'GET',
+                    mode: 'cors',
+                    credentials: 'omit',
+                    cache: 'default',
+                    headers: { Accept: 'application/json' },
+                });
+                if (!response.ok) throw new Error(`API event Global Arknights gagal (${response.status}).`);
+                data = await response.json();
+                setCachedJson(akCargoUrl, data, WIKI_CACHE_TTL_MS);
+            }
             const eventRows = Array.isArray(data.cargoquery) ? data.cargoquery : [];
             if (!eventRows.length) throw new Error('API Arknights tidak mengirim daftar event Global.');
 
@@ -301,7 +336,7 @@
                 method: 'GET',
                 mode: 'cors',
                 credentials: 'omit',
-                cache: 'no-cache',
+                cache: 'default',
                 headers: { Accept: 'application/json' },
             });
             if (!fileResponse.ok) throw new Error(`API gambar Wiki gagal (${fileResponse.status}).`);
@@ -335,6 +370,7 @@
                 image.alt = '';
                 image.loading = 'lazy';
                 image.decoding = 'async';
+            image.fetchPriority = 'low';
                 image.addEventListener('load', () => {
                     loadedCount += 1;
                     updateImageStatus();
@@ -353,21 +389,30 @@
         }
     };
 
-    const fetchWikiJson = async (apiUrl, paramsObj) => {
+    const fetchWikiJson = async (apiUrl, paramsObj, cacheTtlMs = WIKI_CACHE_TTL_MS) => {
         const params = new URLSearchParams({
             format: 'json',
             origin: '*',
             ...paramsObj,
         });
-        const response = await fetch(`${apiUrl}?${params}`, {
+        const fullUrl = `${apiUrl}?${params}`;
+        if (cacheTtlMs > 0) {
+            const cached = getCachedJson(fullUrl);
+            if (cached) return cached;
+        }
+        const response = await fetch(fullUrl, {
             method: 'GET',
             mode: 'cors',
             credentials: 'omit',
-            cache: 'no-cache',
+            cache: 'default',
             headers: { Accept: 'application/json' },
         });
         if (!response.ok) throw new Error(`API Wiki gagal (${response.status}).`);
-        return response.json();
+        const json = await response.json();
+        if (cacheTtlMs > 0 && json && typeof json === 'object') {
+            setCachedJson(fullUrl, json, cacheTtlMs);
+        }
+        return json;
     };
 
     const cleanEndfieldTitle = rawTitle => {
@@ -557,6 +602,7 @@
                 image.alt = '';
                 image.loading = 'lazy';
                 image.decoding = 'async';
+            image.fetchPriority = 'low';
                 image.addEventListener('load', () => {
                     loadedCount += 1;
                     updateImageStatus();
@@ -659,7 +705,7 @@
                 action: 'query',
                 prop: 'pageimages|images',
                 piprop: 'thumbnail|original',
-                pithumbsize: '800',
+                pithumbsize: '480',
                 imlimit: '50',
                 redirects: '1',
                 titles: uniqueTitles.join('|'),
@@ -732,6 +778,7 @@
                 image.alt = '';
                 image.loading = 'lazy';
                 image.decoding = 'async';
+            image.fetchPriority = 'low';
                 image.addEventListener('load', () => {
                     loadedCount += 1;
                     updateImageStatus();
@@ -762,7 +809,7 @@
                 method: 'GET',
                 mode: 'cors',
                 credentials: 'same-origin',
-                cache: 'no-cache',
+                cache: 'default',
                 headers: { Accept: 'application/json' },
             });
             const contentType = response.headers.get('content-type') || '';
@@ -891,7 +938,20 @@
     updateCountdowns();
     document.querySelectorAll('[data-game-api-url]').forEach(card => void loadArknights(card));
     document.querySelectorAll('[data-game-activity-api-url]').forEach(card => void loadCommunityActivityApi(card));
-    window.setInterval(updateCountdowns, 1000);
+    let countdownTimer = window.setInterval(updateCountdowns, 1000);
+    document.addEventListener('visibilitychange', () => {
+        if (document.hidden) {
+            if (countdownTimer) {
+                window.clearInterval(countdownTimer);
+                countdownTimer = null;
+            }
+        } else {
+            updateCountdowns();
+            if (!countdownTimer) {
+                countdownTimer = window.setInterval(updateCountdowns, 1000);
+            }
+        }
+    });
 })();
 </script>
 @endpush
