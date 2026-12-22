@@ -23,6 +23,7 @@ class GameController extends Controller
                 'short_name' => 'AK',
                 'accent' => '#2563eb',
                 'description' => 'Event, misi, dan jadwal aktivitas Arknights.',
+                'covers_api_url' => 'https://arknights.wiki.gg/api.php',
                 'items' => [
                     [
                         'type' => 'event',
@@ -45,6 +46,7 @@ class GameController extends Controller
                 'accent' => '#f97316',
                 'description' => 'Event dan misi Arknights: Endfield.',
                 'activity_api_url' => 'https://starrailassistant.top/api/v1/activity/end-en-US.json',
+                'covers_api_url' => 'https://endfield.wiki.gg/api.php',
                 'items' => [
                     [
                         'type' => 'event',
@@ -67,6 +69,7 @@ class GameController extends Controller
                 'accent' => '#7c3aed',
                 'description' => 'Event dan misi Honkai: Star Rail.',
                 'activity_api_url' => 'https://starrailassistant.top/api/v1/activity/sr-en-US.json',
+                'covers_api_url' => 'https://starrail.wiki.gg/api.php',
                 'items' => [
                     [
                         'type' => 'event',
@@ -89,6 +92,7 @@ class GameController extends Controller
                 'accent' => '#0891b2',
                 'description' => 'Event dan misi Silver Palace.',
                 'activity_api_url' => route('games.silver-palace-activities'),
+                'covers_api_url' => 'https://silverpalace.wiki.gg/api.php',
                 'items' => [
                     [
                         'type' => 'event',
