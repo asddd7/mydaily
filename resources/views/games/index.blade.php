@@ -22,7 +22,7 @@
                 class="card games-card"
                 data-game-card="{{ $game['key'] }}"
                 @if ($game['key'] === 'arknights') data-game-api-url="{{ $arknightsApiUrl }}" @endif
-                @if ($game['key'] === 'arknights') data-game-covers-api-url="{{ route('games.arknights-covers') }}" @endif
+                @if ($game['key'] === 'arknights') data-game-covers-api-url="https://starrailassistant.top/api/v1/activity/ak.json" @endif
                 @if (!empty($game['activity_api_url'])) data-game-activity-api-url="{{ $game['activity_api_url'] }}" @endif
                 data-game-name="{{ $game['name'] }}"
                 style="--game-accent: {{ $game['accent'] }}"
@@ -218,13 +218,14 @@
         try {
             const response = await fetch(coversUrl, {
                 method: 'GET',
-                credentials: 'same-origin',
+                mode: 'cors',
+                credentials: 'omit',
                 cache: 'no-cache',
                 headers: { Accept: 'application/json' },
             });
-            if (!response.ok) return;
+            if (!response.ok) throw new Error(`API cover Arknights gagal (${response.status}).`);
             const data = await response.json();
-            if (!Array.isArray(data.activities)) return;
+            if (!Array.isArray(data.activities)) throw new Error('API Arknights tidak mengirim daftar cover event.');
 
             const datedCovers = data.activities
                 .map(activity => ({
@@ -234,13 +235,22 @@
                 }))
                 .filter(activity => Number.isFinite(activity.endsAt) && typeof activity.cover === 'string' && activity.cover.startsWith('https://'));
 
+            let matchedCount = 0;
             container.querySelectorAll('.games-item').forEach((element, index) => {
                 const item = items[index];
+                if (item?.type === 'mission') return;
+                const startAt = Date.parse(normalizeApiDate(item?.starts_at || item?.startTime || item?.start_time) || '');
                 const endAt = Date.parse(normalizeApiDate(item?.ends_at || item?.endTime || item?.end_time) || '');
                 if (!Number.isFinite(endAt)) return;
                 const match = datedCovers
-                    .map(activity => ({ ...activity, distance: Math.abs(activity.endsAt - endAt) }))
-                    .filter(activity => activity.distance <= 36 * 60 * 60 * 1000)
+                    .map(activity => ({
+                        ...activity,
+                        distance: Math.abs(activity.endsAt - endAt),
+                        startDistance: Number.isFinite(startAt) && Number.isFinite(activity.startsAt)
+                            ? Math.abs(activity.startsAt - startAt)
+                            : 0,
+                    }))
+                    .filter(activity => activity.distance <= 36 * 60 * 60 * 1000 && activity.startDistance <= 36 * 60 * 60 * 1000)
                     .sort((a, b) => a.distance - b.distance)[0];
                 if (!match || element.querySelector('.games-item-image')) return;
                 const image = document.createElement('img');
@@ -251,9 +261,18 @@
                 image.decoding = 'async';
                 image.addEventListener('error', () => image.remove(), { once: true });
                 element.prepend(image);
+                matchedCount += 1;
             });
+            const statusMessage = card.querySelector('[data-game-api-status-message]');
+            if (statusMessage) {
+                statusMessage.textContent = matchedCount
+                    ? `Event Arknights diperbarui; ${matchedCount} cover ditemukan.`
+                    : 'Data event Arknights tersedia, tetapi API gambar tidak memiliki cover dengan jadwal yang cocok.';
+            }
         } catch (error) {
             console.warn('Arknights event covers could not be loaded:', error);
+            const statusMessage = card.querySelector('[data-game-api-status-message]');
+            if (statusMessage) statusMessage.textContent = 'Gambar event gagal diambil dari API Arknights.';
         }
     };
 

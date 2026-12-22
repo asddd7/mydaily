@@ -144,40 +144,4 @@ class GameController extends Controller
         }
     }
 
-    public function arknightsCovers(): JsonResponse
-    {
-        try {
-            $activities = Cache::remember('games.arknights.covers', now()->addMinutes(30), function (): array {
-                $payload = Http::acceptJson()
-                    ->connectTimeout(5)
-                    ->timeout(12)
-                    ->get('https://starrailassistant.top/api/v1/activity/ak.json')
-                    ->throw()
-                    ->json();
-
-                if (!is_array($payload) || !is_array($payload['activities'] ?? null)) {
-                    throw new \UnexpectedValueException('Respons API cover Arknights tidak valid.');
-                }
-
-                return collect($payload['activities'])
-                    ->filter(fn ($activity): bool => is_array($activity) && filter_var($activity['cover'] ?? null, FILTER_VALIDATE_URL))
-                    ->map(fn (array $activity): array => [
-                        'startTime' => $activity['startTime'] ?? $activity['start_time'] ?? null,
-                        'endTime' => $activity['endTime'] ?? $activity['end_time'] ?? null,
-                        'cover' => $activity['cover'],
-                    ])
-                    ->values()
-                    ->all();
-            });
-
-            return response()->json(['activities' => $activities]);
-        } catch (\Throwable $exception) {
-            report($exception);
-
-            return response()->json([
-                'message' => 'Gambar event Arknights sedang tidak dapat diambil.',
-                'activities' => [],
-            ], 502);
-        }
-    }
 }
