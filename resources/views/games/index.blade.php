@@ -14,12 +14,7 @@
             <h1>Game</h1>
             <p>Pantau event dan misi yang sedang berjalan dari satu halaman.</p>
         </div>
-        <span class="games-demo-badge"><i class="fa-solid fa-flask" aria-hidden="true"></i> Arknights: API resmi</span>
     </section>
-
-    <p class="card games-api-note">
-        Arknights mengambil data dari API resmi melalui Cloudflare Worker. Game lain masih memakai data contoh.
-    </p>
 
     <div class="games-grid">
         @foreach ($games as $game)
@@ -123,6 +118,26 @@
         return Number.isFinite(timestamp) ? new Date(timestamp).toISOString() : null;
     };
 
+    const localizeSilverPalaceActivity = activity => {
+        const translations = [
+            [/开幕签到/, 'Login Pembukaan (Opening Sign In)'],
+            [/短途旅行指南/, 'Panduan Perjalanan Singkat (Handbook to Short Jaunts)'],
+            [/日常筹措/, 'Persediaan Harian (Daily Procurement)'],
+            [/头脑风暴.*第一期/, 'Brainstorm: Fase 1'],
+            [/头脑风暴.*第二期/, 'Brainstorm: Fase 2'],
+            [/头脑风暴.*认知清扫/, 'Brainstorm: Pembersihan Kognitif'],
+            [/血色圣像.*枝头的玫瑰/, 'The Rose Upon the Rood of Blood (Banner Red Rose)'],
+        ];
+        const originalTitle = String(activity.title || activity.name || '');
+        const matchedTitle = translations.find(([pattern]) => pattern.test(originalTitle));
+        const title = matchedTitle?.[1] || (/[\u3400-\u9fff]/.test(originalTitle) ? 'Aktivitas Silver Palace' : originalTitle);
+        const description = activity.is_gacha
+            ? 'Jadwal banner Silver Palace. Buka game untuk melihat detail dan karakter rate-up.'
+            : 'Jadwal aktivitas Silver Palace. Buka game untuk melihat detail dan hadiah.';
+
+        return { title, description };
+    };
+
     const createItem = item => {
         const section = document.createElement('section');
         section.className = 'games-item';
@@ -207,17 +222,20 @@
 
             const items = activities
                 .map(activity => {
-                    const title = activity.name || activity.title;
+                    const localized = card.dataset.gameCard === 'silver-palace'
+                        ? localizeSilverPalaceActivity(activity)
+                        : null;
+                    const title = localized?.title || activity.name || activity.title;
                     const startsAt = normalizeApiDate(activity.startTime || activity.start_time || activity.starts_at);
                     const endsAt = normalizeApiDate(activity.endTime || activity.end_time || activity.ends_at);
                     if (!title) return null;
                     const kindValue = activity.kind || activity.type || activity.category || '';
                     const kind = typeof kindValue === 'string' ? kindValue.trim() : '';
-                    const descriptionValue = typeof activity.description === 'string'
+                    const descriptionValue = localized?.description || (typeof activity.description === 'string'
                         ? activity.description.trim()
                         : typeof activity.content === 'string'
                             ? activity.content.trim()
-                            : '';
+                            : '');
                     const description = [kind, descriptionValue].filter(Boolean).join(' · ');
                     return {
                         type: /mission|daily task/i.test(kind) ? 'mission' : 'event',
