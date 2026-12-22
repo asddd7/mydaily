@@ -131,19 +131,30 @@
         const type = document.createElement('span');
         type.className = `games-item-type games-item-type-${item.type === 'mission' ? 'mission' : 'event'}`;
         type.textContent = item.type === 'mission' ? 'Misi' : 'Event';
-        const countdown = document.createElement('span');
-        countdown.className = 'games-countdown';
-        countdown.dataset.gameCountdown = item.ends_at;
-        countdown.setAttribute('aria-live', 'polite');
+        const headingChildren = [type];
+        if (item.ends_at) {
+            const countdown = document.createElement('span');
+            countdown.className = 'games-countdown';
+            countdown.dataset.gameCountdown = item.ends_at;
+            countdown.setAttribute('aria-live', 'polite');
+            headingChildren.push(countdown);
+        }
         const title = document.createElement('h3');
         title.textContent = item.title;
         const description = document.createElement('p');
         description.textContent = item.description;
-        const time = document.createElement('time');
-        time.dateTime = item.ends_at;
-        time.textContent = `Berakhir ${formatDateTime(item.ends_at)}`;
-        heading.append(type, countdown);
-        section.append(heading, title, description, time);
+        heading.append(...headingChildren);
+        section.append(heading, title, description);
+        if (item.ends_at) {
+            const time = document.createElement('time');
+            time.dateTime = item.ends_at;
+            time.textContent = `Berakhir ${formatDateTime(item.ends_at)}`;
+            section.append(time);
+        } else if (item.end_time_text) {
+            const time = document.createElement('time');
+            time.textContent = item.end_time_text;
+            section.append(time);
+        }
         return section;
     };
 
@@ -178,25 +189,38 @@
             });
             if (!response.ok) throw new Error(`API aktivitas gagal (${response.status}).`);
             const data = await response.json();
-            if (!Array.isArray(data.activities)) throw new Error('Format data aktivitas tidak valid.');
+            const activities = Array.isArray(data.activities)
+                ? data.activities
+                : Array.isArray(data.events)
+                    ? data.events
+                    : Array.isArray(data.items)
+                        ? data.items
+                        : Array.isArray(data.data?.events)
+                            ? data.data.events
+                            : null;
+            if (!activities) throw new Error('Format data aktivitas tidak valid.');
 
-            const items = data.activities
+            const items = activities
                 .map(activity => {
-                    const startsAt = normalizeApiDate(activity.startTime);
-                    const endsAt = normalizeApiDate(activity.endTime);
-                    if (!activity.name || !endsAt) return null;
-                    const kind = typeof activity.kind === 'string' ? activity.kind.trim() : '';
-                    const description = [kind, activity.description].filter(Boolean).join(' · ');
+                    const title = activity.name || activity.title;
+                    const startsAt = normalizeApiDate(activity.startTime || activity.start_time || activity.starts_at);
+                    const endsAt = normalizeApiDate(activity.endTime || activity.end_time || activity.ends_at);
+                    if (!title) return null;
+                    const kindValue = activity.kind || activity.type || activity.category || '';
+                    const kind = typeof kindValue === 'string' ? kindValue.trim() : '';
+                    const descriptionValue = typeof activity.description === 'string' ? activity.description.trim() : '';
+                    const description = [kind, descriptionValue].filter(Boolean).join(' · ');
                     return {
                         type: /mission|daily task/i.test(kind) ? 'mission' : 'event',
-                        title: activity.name,
+                        title,
                         description: description || 'Aktivitas dalam game.',
                         starts_at: startsAt,
                         ends_at: endsAt,
+                        end_time_text: activity.end_time_text || activity.endTimeText || null,
                     };
                 })
-                .filter(item => item && Date.parse(item.ends_at) >= Date.now())
-                .sort((a, b) => Date.parse(a.starts_at || a.ends_at) - Date.parse(b.starts_at || b.ends_at));
+                .filter(item => item && (!item.ends_at || Date.parse(item.ends_at) >= Date.now()))
+                .sort((a, b) => Date.parse(a.starts_at || a.ends_at || 0) - Date.parse(b.starts_at || b.ends_at || 0));
 
             container.replaceChildren();
             if (!items.length) {
@@ -209,7 +233,7 @@
                 updateCountdowns();
             }
 
-            if (sourceBadge) sourceBadge.textContent = `API komunitas · v${data.version || '?'}`;
+            if (sourceBadge) sourceBadge.textContent = `API komunitas${data.version ? ` · v${data.version}` : ''}`;
             if (status) {
                 status.dataset.state = 'live';
                 status.textContent = `Aktivitas ${card.dataset.gameName || 'game'} diperbarui dari API komunitas.`;

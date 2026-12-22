@@ -85,6 +85,7 @@ class GameController extends Controller
                 'short_name' => 'SP',
                 'accent' => '#0891b2',
                 'description' => 'Event dan misi Silver Palace.',
+                'activity_api_url' => 'https://gamecal.nv5.me/api/events/silverpalace',
                 'items' => [
                     [
                         'type' => 'event',
