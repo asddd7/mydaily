@@ -41,6 +41,7 @@ class GameController extends Controller
                 'short_name' => 'EF',
                 'accent' => '#f97316',
                 'description' => 'Event dan misi Arknights: Endfield.',
+                'activity_api_url' => 'https://starrailassistant.top/api/v1/activity/end-en-US.json',
                 'items' => [
                     [
                         'type' => 'event',
@@ -62,6 +63,7 @@ class GameController extends Controller
                 'short_name' => 'HSR',
                 'accent' => '#7c3aed',
                 'description' => 'Event dan misi Honkai: Star Rail.',
+                'activity_api_url' => 'https://starrailassistant.top/api/v1/activity/sr-en-US.json',
                 'items' => [
                     [
                         'type' => 'event',

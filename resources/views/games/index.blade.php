@@ -27,6 +27,8 @@
                 class="card games-card"
                 data-game-card="{{ $game['key'] }}"
                 @if ($game['key'] === 'arknights') data-game-api-url="{{ $arknightsApiUrl }}" @endif
+                @if (!empty($game['activity_api_url'])) data-game-activity-api-url="{{ $game['activity_api_url'] }}" @endif
+                data-game-name="{{ $game['name'] }}"
                 style="--game-accent: {{ $game['accent'] }}"
             >
                 <header class="games-card-header">
@@ -36,15 +38,17 @@
                         <p>{{ $game['description'] }}</p>
                         @if ($game['key'] === 'arknights')
                             <span class="games-source-badge" data-game-source-badge>Menunggu API</span>
+                        @elseif (!empty($game['activity_api_url']))
+                            <span class="games-source-badge" data-game-source-badge>API komunitas</span>
                         @endif
                     </div>
                 </header>
 
-                <p class="games-api-status" data-game-api-status @if ($game['key'] !== 'arknights') hidden @endif>
+                <p class="games-api-status" data-game-api-status @if ($game['key'] !== 'arknights' && empty($game['activity_api_url'])) hidden @endif>
                     @if ($arknightsApiUrl)
-                        Mengambil event Arknights...
+                        @if ($game['key'] === 'arknights') Mengambil event Arknights... @else Mengambil aktivitas dari API... @endif
                     @else
-                        Worker belum dikonfigurasi; data contoh ditampilkan.
+                        @if ($game['key'] === 'arknights') Worker belum dikonfigurasi; data contoh ditampilkan. @else Mengambil aktivitas dari API... @endif
                     @endif
                 </p>
 
@@ -111,6 +115,14 @@
         }).format(date)+' WIB';
     };
 
+    const normalizeApiDate = value => {
+        if (typeof value !== 'string' || !value.trim()) return null;
+        const sourceDate = value.trim();
+        const hasTimezone = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(sourceDate);
+        const timestamp = Date.parse(hasTimezone ? sourceDate : `${sourceDate}+08:00`);
+        return Number.isFinite(timestamp) ? new Date(timestamp).toISOString() : null;
+    };
+
     const createItem = item => {
         const section = document.createElement('section');
         section.className = 'games-item';
@@ -147,6 +159,69 @@
             return;
         }
         items.forEach(item => container.append(createItem(item)));
+    };
+
+    const loadCommunityActivityApi = async card => {
+        const apiUrl = card.dataset.gameActivityApiUrl;
+        const status = card.querySelector('[data-game-api-status]');
+        const sourceBadge = card.querySelector('[data-game-source-badge]');
+        const container = card.querySelector('[data-game-items]');
+        if (!apiUrl || !container) return;
+
+        try {
+            const response = await fetch(apiUrl, {
+                method: 'GET',
+                mode: 'cors',
+                credentials: 'omit',
+                cache: 'no-cache',
+                headers: { Accept: 'application/json' },
+            });
+            if (!response.ok) throw new Error(`API aktivitas gagal (${response.status}).`);
+            const data = await response.json();
+            if (!Array.isArray(data.activities)) throw new Error('Format data aktivitas tidak valid.');
+
+            const items = data.activities
+                .map(activity => {
+                    const startsAt = normalizeApiDate(activity.startTime);
+                    const endsAt = normalizeApiDate(activity.endTime);
+                    if (!activity.name || !endsAt) return null;
+                    const kind = typeof activity.kind === 'string' ? activity.kind.trim() : '';
+                    const description = [kind, activity.description].filter(Boolean).join(' · ');
+                    return {
+                        type: /mission|daily task/i.test(kind) ? 'mission' : 'event',
+                        title: activity.name,
+                        description: description || 'Aktivitas dalam game.',
+                        starts_at: startsAt,
+                        ends_at: endsAt,
+                    };
+                })
+                .filter(item => item && Date.parse(item.ends_at) >= Date.now())
+                .sort((a, b) => Date.parse(a.starts_at || a.ends_at) - Date.parse(b.starts_at || b.ends_at));
+
+            container.replaceChildren();
+            if (!items.length) {
+                const empty = document.createElement('p');
+                empty.className = 'games-api-status';
+                empty.textContent = 'Tidak ada aktivitas aktif atau yang akan datang.';
+                container.append(empty);
+            } else {
+                items.forEach(item => container.append(createItem(item)));
+                updateCountdowns();
+            }
+
+            if (sourceBadge) sourceBadge.textContent = `API komunitas · v${data.version || '?'}`;
+            if (status) {
+                status.dataset.state = 'live';
+                status.textContent = `Aktivitas ${card.dataset.gameName || 'game'} diperbarui dari API komunitas.`;
+            }
+        } catch (error) {
+            console.error('Community game activity API failed:', error);
+            if (sourceBadge) sourceBadge.textContent = 'Data contoh';
+            if (status) {
+                status.dataset.state = 'error';
+                status.textContent = 'API tidak dapat diakses; data contoh ditampilkan.';
+            }
+        }
     };
 
     const loadArknights = async card => {
@@ -193,6 +268,7 @@
 
     updateCountdowns();
     document.querySelectorAll('[data-game-api-url]').forEach(card => void loadArknights(card));
+    document.querySelectorAll('[data-game-activity-api-url]').forEach(card => void loadCommunityActivityApi(card));
     window.setInterval(updateCountdowns, 1000);
 })();
 </script>
