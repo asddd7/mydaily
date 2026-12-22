@@ -187,8 +187,8 @@
                 cache: 'no-cache',
                 headers: { Accept: 'application/json' },
             });
-            if (!response.ok) throw new Error(`API aktivitas gagal (${response.status}).`);
             const data = await response.json();
+            if (!response.ok) throw new Error(data.message || `API aktivitas gagal (${response.status}).`);
             const activities = Array.isArray(data.activities)
                 ? data.activities
                 : Array.isArray(data.events)
@@ -243,7 +243,7 @@
             if (sourceBadge) sourceBadge.textContent = 'Data contoh';
             if (status) {
                 status.dataset.state = 'error';
-                status.textContent = 'API tidak dapat diakses; data contoh ditampilkan.';
+                status.textContent = `${error.message || 'API tidak dapat diakses.'} Data contoh ditampilkan.`;
             }
         }
     };

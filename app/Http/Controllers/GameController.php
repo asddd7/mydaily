@@ -3,6 +3,9 @@
 namespace App\Http\Controllers;
 
 use Illuminate\View\View;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
 
 class GameController extends Controller
 {
@@ -85,7 +88,7 @@ class GameController extends Controller
                 'short_name' => 'SP',
                 'accent' => '#0891b2',
                 'description' => 'Event dan misi Silver Palace.',
-                'activity_api_url' => 'https://gamecal.nv5.me/api/events/silverpalace',
+                'activity_api_url' => route('games.silver-palace-activities'),
                 'items' => [
                     [
                         'type' => 'event',
@@ -112,5 +115,32 @@ class GameController extends Controller
             'games' => $selectedGame ? [$selectedGame] : $games,
             'arknightsApiUrl' => $arknightsApiUrl,
         ]);
+    }
+
+    public function silverPalaceActivities(): JsonResponse
+    {
+        try {
+            $data = Cache::remember('games.silver-palace.activities', now()->addMinutes(10), function (): array {
+                $response = Http::acceptJson()
+                    ->connectTimeout(5)
+                    ->timeout(12)
+                    ->get('https://gamecal.nv5.me/api/events/silverpalace')
+                    ->throw();
+                $payload = $response->json();
+                if (!is_array($payload)) {
+                    throw new \UnexpectedValueException('Respons API Silver Palace bukan JSON yang valid.');
+                }
+
+                return $payload;
+            });
+
+            return response()->json($data);
+        } catch (\Throwable $exception) {
+            report($exception);
+
+            return response()->json([
+                'message' => 'Layanan data Silver Palace sedang tidak dapat dihubungi.',
+            ], 502);
+        }
     }
 }
