@@ -32,7 +32,22 @@
                     style="--game-accent: {{ $game['accent'] }}"
                 >
                 <header class="games-card-header">
-                    <span class="games-card-logo" aria-hidden="true">{{ $game['short_name'] }}</span>
+                    <span class="games-card-logo" aria-hidden="true">
+                        @if (!empty($game['logo_url']))
+                            <img
+                                src="{{ $game['logo_url'] }}"
+                                alt=""
+                                width="40"
+                                height="40"
+                                loading="lazy"
+                                decoding="async"
+                                style="width:100%;height:100%;object-fit:cover;border-radius:inherit;display:block;"
+                                onerror="this.parentElement.textContent='{{ $game['short_name'] }}'"
+                            >
+                        @else
+                            {{ $game['short_name'] }}
+                        @endif
+                    </span>
                     <div>
                         <h2>{{ $game['name'] }}</h2>
                         <p>{{ $game['description'] }}</p>
