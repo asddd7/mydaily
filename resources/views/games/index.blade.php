@@ -245,15 +245,13 @@
                         name: String(activity.event || '').trim(),
                         startsAt: Date.parse(normalizeApiDate(activity.startTime || activity.start_time) || ''),
                         endsAt: Date.parse(normalizeApiDate(activity.endTime || activity.end_time) || ''),
-                        cover: imageName
-                            ? `https://arknights.wiki.gg/wiki/Special:FilePath/${encodeURIComponent(imageName)}`
-                            : null,
+                        imageName: imageName || null,
                     };
                 })
-                .filter(activity => activity.name && Number.isFinite(activity.endsAt) && activity.cover);
+                .filter(activity => activity.name && Number.isFinite(activity.endsAt) && activity.imageName);
 
             const ignoredWords = new Set(['new', 'story', 'collection', 'side', 'event', 'rerun', 'season', 'battleplan', 'open', 'the']);
-            let matchedCount = 0;
+            const matchedEvents = [];
             container.querySelectorAll('.games-item').forEach((element, index) => {
                 const item = items[index];
                 if (item?.type === 'mission') return;
@@ -278,22 +276,72 @@
                     .filter(activity => activity.matchedWords > 0 && activity.distance <= 36 * 60 * 60 * 1000 && activity.startDistance <= 36 * 60 * 60 * 1000)
                     .sort((a, b) => b.matchedWords - a.matchedWords || a.distance - b.distance)[0];
                 if (!match || element.querySelector('.games-item-image')) return;
+                matchedEvents.push({ element, imageName: match.imageName });
+            });
+
+            if (!matchedEvents.length) {
+                const statusMessage = card.querySelector('[data-game-api-status-message]');
+                if (statusMessage) statusMessage.textContent = 'API event Global terbaca, tetapi belum ada gambar yang cocok dengan nama dan jadwal event.';
+                return;
+            }
+
+            const fileParams = new URLSearchParams({
+                action: 'query',
+                format: 'json',
+                prop: 'imageinfo',
+                iiprop: 'url',
+                titles: [...new Set(matchedEvents.map(event => `File:${event.imageName}`))].join('|'),
+                origin: '*',
+            });
+            const fileResponse = await fetch(`${coversUrl}?${fileParams}`, {
+                method: 'GET',
+                mode: 'cors',
+                credentials: 'omit',
+                cache: 'no-cache',
+                headers: { Accept: 'application/json' },
+            });
+            if (!fileResponse.ok) throw new Error(`API gambar Wiki gagal (${fileResponse.status}).`);
+            const fileData = await fileResponse.json();
+            const normalizeFileName = name => String(name || '').replace(/^(?:file|image):/i, '').replace(/_/g, ' ').trim().toLowerCase();
+            const imageUrls = new Map(Object.values(fileData.query?.pages || {}).map(page => [
+                normalizeFileName(page.title),
+                page.imageinfo?.[0]?.url || null,
+            ]));
+
+            let loadedCount = 0;
+            let failedCount = 0;
+            const statusMessage = card.querySelector('[data-game-api-status-message]');
+            const updateImageStatus = () => {
+                if (!statusMessage || loadedCount + failedCount < matchedEvents.length) return;
+                statusMessage.textContent = failedCount
+                    ? `${loadedCount} gambar Global dimuat; ${failedCount} gambar gagal dimuat.`
+                    : `${loadedCount} gambar event Global berhasil dimuat.`;
+            };
+
+            matchedEvents.forEach(({ element, imageName }) => {
+                const imageUrl = imageUrls.get(normalizeFileName(imageName));
+                if (!imageUrl || !imageUrl.startsWith('https://')) {
+                    failedCount += 1;
+                    updateImageStatus();
+                    return;
+                }
                 const image = document.createElement('img');
                 image.className = 'games-item-image';
-                image.src = match.cover;
+                image.src = imageUrl;
                 image.alt = '';
                 image.loading = 'lazy';
                 image.decoding = 'async';
-                image.addEventListener('error', () => image.remove(), { once: true });
+                image.addEventListener('load', () => {
+                    loadedCount += 1;
+                    updateImageStatus();
+                }, { once: true });
+                image.addEventListener('error', () => {
+                    image.remove();
+                    failedCount += 1;
+                    updateImageStatus();
+                }, { once: true });
                 element.prepend(image);
-                matchedCount += 1;
             });
-            const statusMessage = card.querySelector('[data-game-api-status-message]');
-            if (statusMessage) {
-                statusMessage.textContent = matchedCount
-                    ? `Event Arknights diperbarui; ${matchedCount} gambar Global ditemukan.`
-                    : 'API event Global terbaca, tetapi belum ada gambar yang cocok dengan nama dan jadwal event.';
-            }
         } catch (error) {
             console.warn('Arknights event covers could not be loaded:', error);
             const statusMessage = card.querySelector('[data-game-api-status-message]');

@@ -271,7 +271,10 @@
 .content .games-page .games-item-image {
     display: block;
     width: 100%;
-    max-height: 150px;
+    height: auto;
+    min-height: 96px;
+    max-height: 180px;
+    aspect-ratio: 16 / 7;
     margin: 0 0 12px;
     border-radius: 10px;
     object-fit: cover;
