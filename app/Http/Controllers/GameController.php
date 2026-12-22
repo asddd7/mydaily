@@ -69,7 +69,7 @@ class GameController extends Controller
                 'accent' => '#7c3aed',
                 'description' => 'Event dan misi Honkai: Star Rail.',
                 'activity_api_url' => 'https://starrailassistant.top/api/v1/activity/sr-en-US.json',
-                'covers_api_url' => 'https://starrail.wiki.gg/api.php',
+                'covers_api_url' => 'https://honkai-star-rail.fandom.com/api.php',
                 'items' => [
                     [
                         'type' => 'event',

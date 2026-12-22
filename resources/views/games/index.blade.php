@@ -574,6 +574,181 @@
         }
     };
 
+    const cleanStarRailTitle = rawTitle => String(rawTitle || '')
+        .replace(/["'“”‘’]/g, '')
+        .replace(/\((?:event|warp|rerun|phase\s*\d+|v?\d+\.\d+)\)/gi, '')
+        .replace(/\b(?:version|ver\.?)\s*\d+\.\d+\b/gi, '')
+        .replace(/\b(?:character event warp|light cone event warp|collaboration warp|event warp|double drops|planar fissure|realm of the strange|garden of plenty)\b/gi, '')
+        .replace(/[:\-–—]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+    const pickBestStarRailImage = (imageTitles = [], query = '') => {
+        const ignored = /(?:icon|logo|badge|button|arrow|avatar|sticker|emoji|currency|stellar[\s_]jade|credit|pass|tooltip|frame|border|rank|element|path|star|rating|\.svg$)/i;
+        const preferred = /(?:event|warp|banner|splash|key[\s_-]?art|promo|poster|notice|cover|header)/i;
+        const words = query.toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 2);
+
+        const candidates = imageTitles
+            .map(name => String(name || '').trim())
+            .filter(name => /^File:/i.test(name) && /\.(?:png|jpe?g|webp)$/i.test(name) && !ignored.test(name));
+
+        if (!candidates.length) return null;
+
+        return candidates
+            .map(name => {
+                const lower = name.toLowerCase();
+                const wordHits = words.filter(w => lower.includes(w)).length;
+                const bonus = preferred.test(lower) ? 10 : 0;
+                return { name, score: bonus + wordHits * 3 };
+            })
+            .sort((a, b) => b.score - a.score)[0].name;
+    };
+
+    const loadStarRailCovers = async (card, items) => {
+        const coversUrl = card.dataset.gameCoversApiUrl;
+        const container = card.querySelector('[data-game-items]');
+        if (!coversUrl || !container || !Array.isArray(items) || !items.length) return;
+
+        const statusMessage = card.querySelector('[data-game-api-status-message]');
+        const normalizeFileName = name => String(name || '')
+            .replace(/^(?:file|image):/i, '')
+            .replace(/_/g, ' ')
+            .trim()
+            .toLowerCase();
+
+        try {
+            const elements = [...container.querySelectorAll('.games-item')];
+            const targetEntries = items
+                .map((item, index) => ({
+                    item,
+                    element: elements[index],
+                    query: cleanStarRailTitle(item?.title),
+                    rawTitle: String(item?.title || '').trim(),
+                }))
+                .filter(entry => entry.element && entry.item?.type !== 'mission' && entry.query.length >= 3 && !entry.element.querySelector('.games-item-image'));
+
+            if (!targetEntries.length) return;
+
+            // 1. Cari halaman Event/Warp paling cocok di Honkai: Star Rail Fandom Wiki
+            const matchedPages = await Promise.all(targetEntries.map(async entry => {
+                try {
+                    const searchData = await fetchWikiJson(coversUrl, {
+                        action: 'query',
+                        list: 'search',
+                        srsearch: entry.query,
+                        srlimit: '3',
+                    });
+                    const results = Array.isArray(searchData?.query?.search) ? searchData.query.search : [];
+                    if (!results.length) return null;
+                    const best = results.find(r => /event|warp/i.test(r.title)) || results[0];
+                    return best?.title ? { ...entry, pageTitle: best.title } : null;
+                } catch {
+                    return null;
+                }
+            }));
+
+            const validMatches = matchedPages.filter(Boolean);
+            if (!validMatches.length) {
+                if (statusMessage) statusMessage.textContent = 'Aktivitas HSR diperbarui; belum ada halaman Wiki yang cocok.';
+                return;
+            }
+
+            // 2. Ambil pageimages + daftar file gambar di halaman (Fandom tidak memakai Cargo)
+            const uniqueTitles = [...new Set(validMatches.map(m => m.pageTitle))];
+            const pageData = await fetchWikiJson(coversUrl, {
+                action: 'query',
+                prop: 'pageimages|images',
+                piprop: 'thumbnail|original',
+                pithumbsize: '800',
+                imlimit: '50',
+                redirects: '1',
+                titles: uniqueTitles.join('|'),
+            });
+
+            const pages = Object.values(pageData?.query?.pages || {});
+            const redirects = new Map((pageData?.query?.redirects || []).map(r => [normalizeFileName(r.from), normalizeFileName(r.to)]));
+            const directImageMap = new Map();
+            const fallbackFileMap = new Map();
+
+            pages.forEach(page => {
+                const key = normalizeFileName(page.title);
+                const directUrl = page?.thumbnail?.source || page?.original?.source || null;
+                if (directUrl && directUrl.startsWith('https://')) {
+                    directImageMap.set(key, directUrl);
+                    return;
+                }
+                const fileList = (page?.images || []).map(img => img.title);
+                if (fileList.length) fallbackFileMap.set(key, fileList);
+            });
+
+            // 3. Fallback ke prop=images -> prop=imageinfo jika pageimages kosong
+            const matchWithFile = validMatches.map(match => {
+                const rawKey = normalizeFileName(match.pageTitle);
+                const resolvedKey = redirects.get(rawKey) || rawKey;
+                const directUrl = directImageMap.get(resolvedKey);
+                const pickedFile = directUrl ? null : pickBestStarRailImage(fallbackFileMap.get(resolvedKey) || [], match.query);
+                return { ...match, directUrl, pickedFile };
+            });
+
+            const filesToResolve = [...new Set(matchWithFile.map(m => m.pickedFile).filter(Boolean))];
+            const fileUrlMap = new Map();
+
+            if (filesToResolve.length) {
+                const fileData = await fetchWikiJson(coversUrl, {
+                    action: 'query',
+                    prop: 'imageinfo',
+                    iiprop: 'url',
+                    titles: filesToResolve.join('|'),
+                });
+                Object.values(fileData?.query?.pages || {}).forEach(page => {
+                    const url = page?.imageinfo?.[0]?.url || null;
+                    if (url && url.startsWith('https://')) {
+                        fileUrlMap.set(normalizeFileName(page.title), url);
+                    }
+                });
+            }
+
+            let loadedCount = 0;
+            let failedCount = 0;
+            const updateImageStatus = () => {
+                if (!statusMessage || loadedCount + failedCount < matchWithFile.length) return;
+                statusMessage.textContent = failedCount
+                    ? `${loadedCount} gambar HSR dimuat; ${failedCount} gambar gagal dimuat.`
+                    : `${loadedCount} gambar event HSR berhasil dimuat.`;
+            };
+
+            matchWithFile.forEach(({ element, directUrl, pickedFile, pageTitle }) => {
+                const imageUrl = directUrl || (pickedFile ? fileUrlMap.get(normalizeFileName(pickedFile)) : null);
+                if (!imageUrl || !imageUrl.startsWith('https://')) {
+                    console.info('Tidak ada gambar cocok untuk halaman HSR:', pageTitle);
+                    failedCount += 1;
+                    updateImageStatus();
+                    return;
+                }
+
+                const image = document.createElement('img');
+                image.className = 'games-item-image';
+                image.src = imageUrl;
+                image.alt = '';
+                image.loading = 'lazy';
+                image.decoding = 'async';
+                image.addEventListener('load', () => {
+                    loadedCount += 1;
+                    updateImageStatus();
+                }, { once: true });
+                image.addEventListener('error', () => {
+                    image.remove();
+                    failedCount += 1;
+                    updateImageStatus();
+                }, { once: true });
+                element.prepend(image);
+            });
+        } catch (error) {
+            console.warn('HSR event covers could not be loaded:', error);
+            if (statusMessage) statusMessage.textContent = 'Data gambar event HSR gagal diambil.';
+        }
+    };
+
     const loadCommunityActivityApi = async card => {
         const apiUrl = card.dataset.gameActivityApiUrl;
         const status = card.querySelector('[data-game-api-status]');
@@ -648,6 +823,8 @@
                 updateCountdowns();
                 if (card.dataset.gameCard === 'endfield' && card.dataset.gameCoversApiUrl) {
                     void loadEndfieldCovers(card, items);
+                } else if (card.dataset.gameCard === 'starrail' && card.dataset.gameCoversApiUrl) {
+                    void loadStarRailCovers(card, items);
                 }
             }
 
