@@ -446,9 +446,8 @@
             img.alt = '';
             img.width = 40;
             img.height = 40;
-            img.loading = 'lazy';
+            img.loading = 'eager';
             img.decoding = 'async';
-            img.fetchPriority = 'low';
             img.style.cssText = 'width:100%;height:100%;object-fit:contain;border-radius:inherit;display:block;';
             img.addEventListener('load', () => {
                 logoBox.replaceChildren(img);
