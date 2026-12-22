@@ -143,6 +143,16 @@
     const createItem = item => {
         const section = document.createElement('section');
         section.className = 'games-item';
+        if (item.image) {
+            const image = document.createElement('img');
+            image.className = 'games-item-image';
+            image.src = item.image;
+            image.alt = '';
+            image.loading = 'lazy';
+            image.decoding = 'async';
+            image.addEventListener('error', () => image.remove(), { once: true });
+            section.append(image);
+        }
         const heading = document.createElement('div');
         heading.className = 'games-item-heading';
         const type = document.createElement('span');
@@ -186,7 +196,17 @@
             container.append(empty);
             return;
         }
-        items.forEach(item => container.append(createItem(item)));
+        items.forEach(item => {
+            const imageUrl = item.cover || item.image || item.image_url || item.imageUrl || item.banner || item.bannerUrl;
+            let image = null;
+            if (typeof imageUrl === 'string') {
+                try {
+                    const parsedUrl = new URL(imageUrl, window.location.origin);
+                    if (parsedUrl.protocol === 'https:') image = parsedUrl.href;
+                } catch {}
+            }
+            container.append(createItem({ ...item, image }));
+        });
     };
 
     const loadCommunityActivityApi = async card => {

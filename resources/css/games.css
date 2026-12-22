@@ -212,6 +212,9 @@
     gap: 6px 10px;
     box-sizing: border-box;
     min-width: 0;
+    min-height: 0;
+    height: auto;
+    flex: 0 0 auto;
     margin: 8px 16px 0;
     padding: 0;
     border-radius: 0;
@@ -222,7 +225,7 @@
 }
 
 .content .games-page .games-api-status-message {
-    flex: 1 1 180px;
+    flex: 0 1 auto;
     min-width: 0;
     overflow-wrap: anywhere;
 }
@@ -419,8 +422,14 @@
     .content .games-page .games-api-status {
         flex-direction: column;
         align-items: flex-start;
+        height: auto;
+        flex: 0 0 auto;
         gap: 4px;
         margin: 6px 12px 0;
+    }
+
+    .content .games-page .games-api-status-message {
+        flex: 0 1 auto;
     }
 
     .content .games-page .games-card-items {
