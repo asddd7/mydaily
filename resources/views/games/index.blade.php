@@ -183,10 +183,14 @@
             const response = await fetch(apiUrl, {
                 method: 'GET',
                 mode: 'cors',
-                credentials: 'omit',
+                credentials: 'same-origin',
                 cache: 'no-cache',
                 headers: { Accept: 'application/json' },
             });
+            const contentType = response.headers.get('content-type') || '';
+            if (!contentType.toLowerCase().includes('application/json')) {
+                throw new Error(`Server mengirim halaman HTML (HTTP ${response.status}); route proxy Silver Palace belum aktif.`);
+            }
             const data = await response.json();
             if (!response.ok) throw new Error(data.message || `API aktivitas gagal (${response.status}).`);
             const activities = Array.isArray(data.activities)
