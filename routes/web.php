@@ -85,6 +85,9 @@ Route::post('/dashboard/check-in', [DashboardController::class, 'checkIn'])->nam
 Route::post('/dashboard/check-out', [DashboardController::class, 'checkOut'])->name('attendance.check-out');
 
 Route::get('/games', [GameController::class, 'index'])->name('games.index');
+Route::get('/games/arknights-covers', [GameController::class, 'arknightsCovers'])
+    ->middleware('throttle:30,1')
+    ->name('games.arknights-covers');
 Route::get('/games/silver-palace-activities', [GameController::class, 'silverPalaceActivities'])
     ->middleware('throttle:30,1')
     ->name('games.silver-palace-activities');

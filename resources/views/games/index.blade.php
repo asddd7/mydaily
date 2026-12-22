@@ -22,6 +22,7 @@
                 class="card games-card"
                 data-game-card="{{ $game['key'] }}"
                 @if ($game['key'] === 'arknights') data-game-api-url="{{ $arknightsApiUrl }}" @endif
+                @if ($game['key'] === 'arknights') data-game-covers-api-url="{{ route('games.arknights-covers') }}" @endif
                 @if (!empty($game['activity_api_url'])) data-game-activity-api-url="{{ $game['activity_api_url'] }}" @endif
                 data-game-name="{{ $game['name'] }}"
                 style="--game-accent: {{ $game['accent'] }}"
@@ -34,7 +35,7 @@
                     </div>
                 </header>
 
-                <p class="games-api-status" data-game-api-status @if ($game['key'] !== 'arknights' && empty($game['activity_api_url'])) hidden @endif>
+                <div class="games-api-status" data-game-api-status @if ($game['key'] !== 'arknights' && empty($game['activity_api_url'])) hidden @endif>
                     <span class="games-api-status-message" data-game-api-status-message>
                         @if ($arknightsApiUrl)
                             @if ($game['key'] === 'arknights') Mengambil event Arknights... @else Mengambil aktivitas dari API... @endif
@@ -47,7 +48,7 @@
                             {{ $game['key'] === 'arknights' ? 'Menunggu API' : 'API komunitas' }}
                         </span>
                     @endif
-                </p>
+                </div>
 
                 <div class="games-card-items" data-game-items>
                     @foreach ($game['items'] as $item)
@@ -209,6 +210,53 @@
         });
     };
 
+    const loadArknightsCovers = async (card, items) => {
+        const coversUrl = card.dataset.gameCoversApiUrl;
+        const container = card.querySelector('[data-game-items]');
+        if (!coversUrl || !container) return;
+
+        try {
+            const response = await fetch(coversUrl, {
+                method: 'GET',
+                credentials: 'same-origin',
+                cache: 'no-cache',
+                headers: { Accept: 'application/json' },
+            });
+            if (!response.ok) return;
+            const data = await response.json();
+            if (!Array.isArray(data.activities)) return;
+
+            const datedCovers = data.activities
+                .map(activity => ({
+                    startsAt: Date.parse(normalizeApiDate(activity.startTime || activity.start_time) || ''),
+                    endsAt: Date.parse(normalizeApiDate(activity.endTime || activity.end_time) || ''),
+                    cover: activity.cover,
+                }))
+                .filter(activity => Number.isFinite(activity.endsAt) && typeof activity.cover === 'string' && activity.cover.startsWith('https://'));
+
+            container.querySelectorAll('.games-item').forEach((element, index) => {
+                const item = items[index];
+                const endAt = Date.parse(normalizeApiDate(item?.ends_at || item?.endTime || item?.end_time) || '');
+                if (!Number.isFinite(endAt)) return;
+                const match = datedCovers
+                    .map(activity => ({ ...activity, distance: Math.abs(activity.endsAt - endAt) }))
+                    .filter(activity => activity.distance <= 36 * 60 * 60 * 1000)
+                    .sort((a, b) => a.distance - b.distance)[0];
+                if (!match || element.querySelector('.games-item-image')) return;
+                const image = document.createElement('img');
+                image.className = 'games-item-image';
+                image.src = match.cover;
+                image.alt = '';
+                image.loading = 'lazy';
+                image.decoding = 'async';
+                image.addEventListener('error', () => image.remove(), { once: true });
+                element.prepend(image);
+            });
+        } catch (error) {
+            console.warn('Arknights event covers could not be loaded:', error);
+        }
+    };
+
     const loadCommunityActivityApi = async card => {
         const apiUrl = card.dataset.gameActivityApiUrl;
         const status = card.querySelector('[data-game-api-status]');
@@ -325,6 +373,7 @@
                 throw new Error(data.error || `API Arknights gagal (${response.status}).`);
             }
             renderArknights(card, data.items);
+            void loadArknightsCovers(card, data.items);
             if (sourceBadge) sourceBadge.textContent = data.stale ? 'Cache Arknights' : 'API Arknights';
             if (status) {
                 status.dataset.state = data.stale ? 'stale' : 'live';

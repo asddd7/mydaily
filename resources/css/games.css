@@ -206,26 +206,33 @@
 }
 
 .content .games-page .games-api-status {
-    display: flex;
+    position: relative !important;
+    display: flex !important;
+    flex: 0 0 auto !important;
     align-items: center;
     justify-content: flex-start;
+    flex-wrap: wrap;
     gap: 6px 10px;
     box-sizing: border-box;
+    width: auto;
     min-width: 0;
     min-height: 0;
     height: auto;
-    flex: 0 0 auto;
-    margin: 8px 16px 0;
-    padding: 0;
-    border-radius: 0;
-    background: transparent;
+    margin: 8px 14px 0 !important;
+    padding: 8px 10px;
+    border-radius: 9px;
+    background: #eff6ff;
     color: #1d4ed8;
     font-size: 11px;
     line-height: 1.5;
 }
 
+.content .games-page .games-api-status[hidden] {
+    display: none !important;
+}
+
 .content .games-page .games-api-status-message {
-    flex: 0 1 auto;
+    flex: 1 1 150px;
     min-width: 0;
     overflow-wrap: anywhere;
 }
@@ -420,16 +427,14 @@
     }
 
     .content .games-page .games-api-status {
-        flex-direction: column;
         align-items: flex-start;
-        height: auto;
-        flex: 0 0 auto;
         gap: 4px;
-        margin: 6px 12px 0;
+        margin: 7px 10px 0 !important;
+        padding: 7px 9px;
     }
 
     .content .games-page .games-api-status-message {
-        flex: 0 1 auto;
+        flex: 1 1 140px;
     }
 
     .content .games-page .games-card-items {
