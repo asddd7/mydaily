@@ -10,9 +10,23 @@
     <a href="{{ route('tasks.index') }}" @class(['active' => request()->routeIs('tasks.*')])>
         <i class="fa-solid fa-list-check"></i><span>Tugas &amp; To-do</span>
     </a>
-    <a href="{{ route('games.index') }}" @class(['active' => request()->routeIs('games.*')])>
-        <i class="fa-solid fa-gamepad"></i><span>Game</span>
-    </a>
+    <div class="sidebar-games-group">
+        <a href="{{ route('games.index') }}" @class(['active' => request()->routeIs('games.*') && !request()->query('game')])>
+            <i class="fa-solid fa-gamepad"></i><span>Semua Game</span>
+        </a>
+        <nav class="sidebar-games-submenu" aria-label="Pilih game">
+            @foreach ([
+                'arknights' => 'Arknights',
+                'endfield' => 'Arknights: Endfield',
+                'starrail' => 'Honkai: Star Rail',
+                'silver-palace' => 'Silver Palace',
+            ] as $gameKey => $gameName)
+                <a href="{{ route('games.index', ['game' => $gameKey]) }}" @class(['active' => request()->routeIs('games.*') && request()->query('game') === $gameKey])>
+                    <span>{{ $gameName }}</span>
+                </a>
+            @endforeach
+        </nav>
+    </div>
     <a href="{{ route('money.index') }}" @class(['active' => request()->routeIs('money.*')])>
         <i class="fa-solid fa-wallet"></i><span>Pengatur Keuangan</span>
     </a>

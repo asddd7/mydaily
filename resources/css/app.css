@@ -1104,6 +1104,35 @@ body {
     font-weight: 600;
     transition: background-color .18s ease, color .18s ease, border-color .18s ease;
 }
+.sidebar-games-submenu {
+    display: grid;
+    gap: 2px;
+    margin: 0 0 6px 18px;
+    padding-left: 8px;
+    border-left: 1px solid #e2e8f0;
+}
+.sidebar .sidebar-games-submenu a {
+    min-height: 34px;
+    margin: 0;
+    padding: 7px 10px 7px 12px;
+    border-radius: 8px;
+    color: #64748b;
+    font-size: 12px;
+    font-weight: 500;
+    white-space: normal;
+}
+.sidebar .sidebar-games-submenu a.active {
+    border-color: #dbeafe;
+    background: #eff6ff;
+    color: #1d4ed8;
+    font-weight: 700;
+}
+.sidebar .sidebar-games-submenu a::before {
+    display: none;
+}
+.sidebar.collapsed .sidebar-games-submenu {
+    display: none;
+}
 .sidebar a i {
     color: #94a3b8;
     font-size: 15px;

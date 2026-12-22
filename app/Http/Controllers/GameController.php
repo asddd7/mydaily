@@ -100,8 +100,13 @@ class GameController extends Controller
             ],
         ];
 
+        $selectedGame = request()->query('game');
+        $selectedGame = is_string($selectedGame)
+            ? collect($games)->firstWhere('key', $selectedGame)
+            : null;
+
         return view('games.index', [
-            'games' => $games,
+            'games' => $selectedGame ? [$selectedGame] : $games,
             'arknightsApiUrl' => $arknightsApiUrl,
         ]);
     }

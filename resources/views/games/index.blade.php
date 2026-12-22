@@ -21,15 +21,6 @@
         Arknights mengambil data dari API resmi melalui Cloudflare Worker. Game lain masih memakai data contoh.
     </p>
 
-    <div class="card games-filter" role="group" aria-label="Filter game">
-        <button type="button" class="games-filter-button is-active" data-game-filter="all">Semua game</button>
-        @foreach ($games as $game)
-            <button type="button" class="games-filter-button" data-game-filter="{{ $game['key'] }}">
-                {{ $game['name'] }}
-            </button>
-        @endforeach
-    </div>
-
     <div class="games-grid">
         @foreach ($games as $game)
             <article
@@ -85,9 +76,6 @@
 @push('scripts')
 <script>
 (() => {
-    const filterButtons = document.querySelectorAll('[data-game-filter]');
-    const gameCards = document.querySelectorAll('[data-game-card]');
-
     const formatCountdown = milliseconds => {
         if (milliseconds <= 0) return 'Sudah berakhir';
         const seconds = Math.floor(milliseconds / 1000);
@@ -202,16 +190,6 @@
             }
         }
     };
-
-    filterButtons.forEach(button => {
-        button.addEventListener('click', () => {
-            const selected = button.dataset.gameFilter || 'all';
-            filterButtons.forEach(item => item.classList.toggle('is-active', item === button));
-            gameCards.forEach(card => {
-                card.hidden = selected !== 'all' && card.dataset.gameCard !== selected;
-            });
-        });
-    });
 
     updateCountdowns();
     document.querySelectorAll('[data-game-api-url]').forEach(card => void loadArknights(card));
