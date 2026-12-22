@@ -384,139 +384,170 @@
             .trim();
     };
 
-    const pickBestWikiImage = (imageTitles = [], query = '') => {
-        const ignored = /(?:icon|logo|ui_|avatar|button|badge|arrow|star|currency|permit|oroberyl|originite|t-creds|item_|material|frame|border|\.svg$)/i;
-        const preferred = /(?:banner|event|cover|header|key[_\s-]?art|promo|poster|notice|splash|kv)/i;
-        const words = query.toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 2);
-
-        const candidates = imageTitles
-            .map(name => String(name || '').trim())
-            .filter(name => /^File:/i.test(name) && /\.(?:png|jpe?g|webp)$/i.test(name) && !ignored.test(name));
-
-        if (!candidates.length) return null;
-
-        return candidates
-            .map(name => {
-                const lower = name.toLowerCase();
-                const wordHits = words.filter(w => lower.includes(w)).length;
-                const bonus = preferred.test(lower) ? 10 : 0;
-                return { name, score: bonus + wordHits * 3 };
-            })
-            .sort((a, b) => b.score - a.score)[0].name;
-    };
-
     const loadEndfieldCovers = async (card, items) => {
         const coversUrl = card.dataset.gameCoversApiUrl;
         const container = card.querySelector('[data-game-items]');
         if (!coversUrl || !container || !Array.isArray(items) || !items.length) return;
 
         const statusMessage = card.querySelector('[data-game-api-status-message]');
-        const normalizeTitle = t => String(t || '').replace(/^(?:file|image):/i, '').replace(/_/g, ' ').trim().toLowerCase();
+        const normalizeText = value => String(value || '')
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .toLowerCase();
+        const normalizeFileName = name => String(name || '')
+            .replace(/^(?:file|image):/i, '')
+            .replace(/_/g, ' ')
+            .trim()
+            .toLowerCase();
 
         try {
-            const elements = [...container.querySelectorAll('.games-item')];
-            const targetEntries = items
-                .map((item, index) => ({
-                    item,
-                    element: elements[index],
-                    query: cleanEndfieldTitle(item?.title),
-                }))
-                .filter(entry => entry.element && entry.item?.type !== 'mission' && entry.query.length >= 3 && !entry.element.querySelector('.games-item-image'));
+            // 1. Ambil tabel Events dan Banners sekaligus dari Cargo endfield.wiki.gg
+            const [eventsData, bannersData] = await Promise.all([
+                fetchWikiJson(coversUrl, {
+                    action: 'cargoquery',
+                    tables: 'Events',
+                    fields: 'Event,Type,Image,AsiaStartTime,AsiaEndTime,AmeuStartTime,AmeuEndTime',
+                    limit: '500',
+                }),
+                fetchWikiJson(coversUrl, {
+                    action: 'cargoquery',
+                    tables: 'Banners',
+                    fields: 'Banner,Image,AsiaStartTime,AsiaEndTime,AmeuStartTime,AmeuEndTime',
+                    limit: '500',
+                }),
+            ]);
 
-            if (!targetEntries.length) return;
+            const toCoverEntry = (row, nameField) => {
+                const activity = row?.title || {};
+                const imageName = String(activity.Image || '').replace(/^(?:file|image):/i, '').trim();
+                const name = String(activity[nameField] || '').trim();
+                if (!name || !imageName) return null;
 
-            // 1. Cari halaman Wiki paling cocok berdasarkan nama event
-            const matchedPages = await Promise.all(targetEntries.map(async entry => {
-                try {
-                    const searchData = await fetchWikiJson(coversUrl, {
-                        action: 'query',
-                        list: 'search',
-                        srsearch: entry.query,
-                        srlimit: '1',
-                    });
-                    const pageTitle = searchData?.query?.search?.[0]?.title || null;
-                    return pageTitle ? { ...entry, pageTitle } : null;
-                } catch {
-                    return null;
+                const asiaStart = Date.parse(normalizeApiDate(activity.AsiaStartTime) || '');
+                const asiaEnd = Date.parse(normalizeApiDate(activity.AsiaEndTime) || '');
+                const ameuStart = Date.parse(normalizeApiDate(activity.AmeuStartTime) || '');
+                const ameuEnd = Date.parse(normalizeApiDate(activity.AmeuEndTime) || '');
+
+                return {
+                    name,
+                    normalizedName: normalizeText(name),
+                    imageName,
+                    datePairs: [
+                        { start: asiaStart, end: asiaEnd },
+                        { start: ameuStart, end: ameuEnd },
+                    ].filter(pair => Number.isFinite(pair.end)),
+                };
+            };
+
+            const datedCovers = [
+                ...(Array.isArray(eventsData?.cargoquery) ? eventsData.cargoquery : []).map(row => toCoverEntry(row, 'Event')),
+                ...(Array.isArray(bannersData?.cargoquery) ? bannersData.cargoquery : []).map(row => toCoverEntry(row, 'Banner')),
+            ].filter(Boolean);
+
+            if (!datedCovers.length) {
+                throw new Error('Tabel Events dan Banners di Endfield Wiki kosong.');
+            }
+
+            // 2. Cocokkan judul + jadwal event (toleransi selisih 36 jam untuk perbedaan zona/server)
+            const ignoredWords = new Set(['new', 'event', 'banner', 'rerun', 'season', 'phase', 'version', 'update', 'limited', 'time', 'sign', 'in', 'narrative', 'operator', 'trial', 'headhunting', 'chartered', 're', 'factor', 'the', 'and', 'for', 'of', 'is']);
+            const maxDistanceMs = 36 * 60 * 60 * 1000;
+            const matchedEvents = [];
+
+            container.querySelectorAll('.games-item').forEach((element, index) => {
+                const item = items[index];
+                if (!item || item.type === 'mission' || element.querySelector('.games-item-image')) return;
+
+                const rawTitle = normalizeText(item.title);
+                const cleanedTitle = normalizeText(cleanEndfieldTitle(item.title));
+                const itemStart = Date.parse(normalizeApiDate(item.starts_at) || '');
+                const itemEnd = Date.parse(normalizeApiDate(item.ends_at) || '');
+                if (!cleanedTitle) return;
+
+                const candidates = datedCovers
+                    .map(cover => {
+                        const coverWords = cover.normalizedName
+                            .split(/[^a-z0-9]+/)
+                            .filter(w => w.length > 2 && !ignoredWords.has(w));
+                        const matchedWords = coverWords.filter(w => rawTitle.includes(w) || cleanedTitle.includes(w)).length;
+                        const exactMatch = cover.normalizedName === cleanedTitle
+                            || cover.normalizedName.includes(cleanedTitle)
+                            || cleanedTitle.includes(cover.normalizedName);
+
+                        let bestEndDistance = Infinity;
+                        let bestStartDistance = 0;
+                        if (Number.isFinite(itemEnd) && cover.datePairs.length) {
+                            cover.datePairs.forEach(pair => {
+                                const endDist = Math.abs(pair.end - itemEnd);
+                                if (endDist < bestEndDistance) {
+                                    bestEndDistance = endDist;
+                                    bestStartDistance = Number.isFinite(itemStart) && Number.isFinite(pair.start)
+                                        ? Math.abs(pair.start - itemStart)
+                                        : 0;
+                                }
+                            });
+                        }
+
+                        const dateMatches = Number.isFinite(bestEndDistance)
+                            && bestEndDistance <= maxDistanceMs
+                            && bestStartDistance <= maxDistanceMs;
+
+                        return {
+                            ...cover,
+                            matchedWords,
+                            exactMatch,
+                            dateMatches,
+                            bestEndDistance,
+                        };
+                    })
+                    .filter(c => (c.exactMatch && (c.dateMatches || !Number.isFinite(itemEnd)))
+                        || (c.matchedWords > 0 && c.dateMatches)
+                        || (c.exactMatch && c.bestEndDistance <= 7 * 24 * 60 * 60 * 1000))
+                    .sort((a, b) =>
+                        Number(b.exactMatch) - Number(a.exactMatch)
+                        || Number(b.dateMatches) - Number(a.dateMatches)
+                        || b.matchedWords - a.matchedWords
+                        || a.bestEndDistance - b.bestEndDistance
+                    );
+
+                if (!candidates.length) {
+                    console.info('Tidak ada cover Cargo cocok untuk Endfield:', item.title);
+                    return;
                 }
-            }));
+                matchedEvents.push({ element, imageName: candidates[0].imageName });
+            });
 
-            const validMatches = matchedPages.filter(Boolean);
-            if (!validMatches.length) {
-                if (statusMessage) statusMessage.textContent = 'Aktivitas Endfield diperbarui; belum ada halaman Wiki yang cocok.';
+            if (!matchedEvents.length) {
+                if (statusMessage) statusMessage.textContent = 'Tabel Events/Banners Endfield terbaca, tetapi belum ada gambar yang cocok dengan nama dan jadwal.';
                 return;
             }
 
-            // 2. Ambil pageimages + daftar file gambar di halaman
-            const uniqueTitles = [...new Set(validMatches.map(m => m.pageTitle))];
-            const pageData = await fetchWikiJson(coversUrl, {
+            // 3. Ambil URL HTTPS asli file gambar dalam 1 batch request
+            const fileData = await fetchWikiJson(coversUrl, {
                 action: 'query',
-                prop: 'pageimages|images',
-                piprop: 'thumbnail|original',
-                pithumbsize: '800',
-                imlimit: '50',
-                redirects: '1',
-                titles: uniqueTitles.join('|'),
+                prop: 'imageinfo',
+                iiprop: 'url',
+                titles: [...new Set(matchedEvents.map(event => `File:${event.imageName}`))].join('|'),
             });
 
-            const pages = Object.values(pageData?.query?.pages || {});
-            const redirects = new Map((pageData?.query?.redirects || []).map(r => [normalizeTitle(r.from), normalizeTitle(r.to)]));
-            const directImageMap = new Map();
-            const fallbackFileMap = new Map();
-
-            pages.forEach(page => {
-                const key = normalizeTitle(page.title);
-                const directUrl = page?.thumbnail?.source || page?.original?.source || null;
-                if (directUrl && directUrl.startsWith('https://')) {
-                    directImageMap.set(key, directUrl);
-                    return;
-                }
-                const fileList = (page?.images || []).map(img => img.title);
-                if (fileList.length) fallbackFileMap.set(key, fileList);
-            });
-
-            // 3. Jika pageimages kosong, pilih file banner terbaik lalu ambil URL-nya via imageinfo
-            const matchWithFile = validMatches.map(match => {
-                const rawKey = normalizeTitle(match.pageTitle);
-                const resolvedKey = redirects.get(rawKey) || rawKey;
-                const directUrl = directImageMap.get(resolvedKey);
-                const pickedFile = directUrl ? null : pickBestWikiImage(fallbackFileMap.get(resolvedKey) || [], match.query);
-                return { ...match, directUrl, pickedFile };
-            });
-
-            const filesToResolve = [...new Set(matchWithFile.map(m => m.pickedFile).filter(Boolean))];
-            const fileUrlMap = new Map();
-
-            if (filesToResolve.length) {
-                const fileData = await fetchWikiJson(coversUrl, {
-                    action: 'query',
-                    prop: 'imageinfo',
-                    iiprop: 'url',
-                    titles: filesToResolve.join('|'),
-                });
-                Object.values(fileData?.query?.pages || {}).forEach(page => {
-                    const url = page?.imageinfo?.[0]?.url || null;
-                    if (url && url.startsWith('https://')) {
-                        fileUrlMap.set(normalizeTitle(page.title), url);
-                    }
-                });
-            }
+            const imageUrls = new Map(Object.values(fileData?.query?.pages || {}).map(page => [
+                normalizeFileName(page.title),
+                page.imageinfo?.[0]?.url || null,
+            ]));
 
             let loadedCount = 0;
             let failedCount = 0;
-            const updateStatus = () => {
-                if (!statusMessage || loadedCount + failedCount < matchWithFile.length) return;
+            const updateImageStatus = () => {
+                if (!statusMessage || loadedCount + failedCount < matchedEvents.length) return;
                 statusMessage.textContent = failedCount
-                    ? `Aktivitas Endfield diperbarui (${loadedCount} gambar dimuat, ${failedCount} gagal).`
-                    : `Aktivitas Endfield diperbarui (${loadedCount} gambar Wiki dimuat).`;
+                    ? `${loadedCount} gambar Endfield dimuat; ${failedCount} gambar gagal dimuat.`
+                    : `${loadedCount} gambar event Endfield berhasil dimuat.`;
             };
 
-            matchWithFile.forEach(({ element, directUrl, pickedFile, pageTitle }) => {
-                const imageUrl = directUrl || (pickedFile ? fileUrlMap.get(normalizeTitle(pickedFile)) : null);
-                if (!imageUrl) {
-                    console.info('Tidak ada gambar cocok untuk halaman Endfield:', pageTitle);
+            matchedEvents.forEach(({ element, imageName }) => {
+                const imageUrl = imageUrls.get(normalizeFileName(imageName));
+                if (!imageUrl || !imageUrl.startsWith('https://')) {
                     failedCount += 1;
-                    updateStatus();
+                    updateImageStatus();
                     return;
                 }
 
@@ -528,17 +559,18 @@
                 image.decoding = 'async';
                 image.addEventListener('load', () => {
                     loadedCount += 1;
-                    updateStatus();
+                    updateImageStatus();
                 }, { once: true });
                 image.addEventListener('error', () => {
                     image.remove();
                     failedCount += 1;
-                    updateStatus();
+                    updateImageStatus();
                 }, { once: true });
                 element.prepend(image);
             });
         } catch (error) {
-            console.warn('Endfield wiki covers could not be loaded:', error);
+            console.warn('Endfield event covers could not be loaded:', error);
+            if (statusMessage) statusMessage.textContent = 'Data gambar event Endfield gagal diambil.';
         }
     };
 
@@ -606,18 +638,18 @@
                 .sort((a, b) => Date.parse(a.starts_at || a.ends_at || 0) - Date.parse(b.starts_at || b.ends_at || 0));
 
             container.replaceChildren();
-                if (!items.length) {
-                    const empty = document.createElement('p');
-                    empty.className = 'games-api-status';
-                    empty.textContent = 'Tidak ada aktivitas aktif atau yang akan datang.';
-                    container.append(empty);
-                } else {
-                    items.forEach(item => container.append(createItem(item)));
-                    updateCountdowns();
-                    if (card.dataset.gameCard === 'endfield' && card.dataset.gameCoversApiUrl) {
-                        void loadEndfieldCovers(card, items);
-                    }
+            if (!items.length) {
+                const empty = document.createElement('p');
+                empty.className = 'games-api-status';
+                empty.textContent = 'Tidak ada aktivitas aktif atau yang akan datang.';
+                container.append(empty);
+            } else {
+                items.forEach(item => container.append(createItem(item)));
+                updateCountdowns();
+                if (card.dataset.gameCard === 'endfield' && card.dataset.gameCoversApiUrl) {
+                    void loadEndfieldCovers(card, items);
                 }
+            }
 
             const version = data.version || payload?.version;
             if (sourceBadge) sourceBadge.textContent = `API komunitas${version ? ` · v${version}` : ''}`;
