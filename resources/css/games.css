@@ -193,7 +193,8 @@
 
 .content .games-page .games-source-badge {
     display: inline-flex;
-    margin-top: 7px;
+    flex: 0 0 auto;
+    margin: 0;
     padding: 4px 8px;
     border-radius: 999px;
     background: #e0f2fe;
@@ -205,22 +206,32 @@
 }
 
 .content .games-page .games-api-status {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 6px 10px;
     box-sizing: border-box;
-    margin: 14px 16px 0;
-    padding: 10px 12px;
-    border-radius: 10px;
-    background: #eff6ff;
+    min-width: 0;
+    margin: 8px 16px 0;
+    padding: 0;
+    border-radius: 0;
+    background: transparent;
     color: #1d4ed8;
     font-size: 11px;
+    line-height: 1.5;
+}
+
+.content .games-page .games-api-status-message {
+    flex: 1 1 180px;
+    min-width: 0;
+    overflow-wrap: anywhere;
 }
 
 .content .games-page .games-api-status[data-state="stale"] {
-    background: #fff7ed;
     color: #c2410c;
 }
 
 .content .games-page .games-api-status[data-state="error"] {
-    background: #fef2f2;
     color: #b91c1c;
 }
 
@@ -245,6 +256,16 @@
     border-radius: 13px;
     background: #fbfdff;
     transition: border-color .18s ease, background-color .18s ease;
+}
+
+.content .games-page .games-item-image {
+    display: block;
+    width: 100%;
+    max-height: 150px;
+    margin: 0 0 12px;
+    border-radius: 10px;
+    object-fit: cover;
+    background: #f1f5f9;
 }
 
 .content .games-page .games-item:hover {
@@ -396,7 +417,10 @@
     }
 
     .content .games-page .games-api-status {
-        margin: 12px 12px 0;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 4px;
+        margin: 6px 12px 0;
     }
 
     .content .games-page .games-card-items {

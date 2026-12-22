@@ -31,19 +31,21 @@
                     <div>
                         <h2>{{ $game['name'] }}</h2>
                         <p>{{ $game['description'] }}</p>
-                        @if ($game['key'] === 'arknights')
-                            <span class="games-source-badge" data-game-source-badge>Menunggu API</span>
-                        @elseif (!empty($game['activity_api_url']))
-                            <span class="games-source-badge" data-game-source-badge>API komunitas</span>
-                        @endif
                     </div>
                 </header>
 
                 <p class="games-api-status" data-game-api-status @if ($game['key'] !== 'arknights' && empty($game['activity_api_url'])) hidden @endif>
-                    @if ($arknightsApiUrl)
-                        @if ($game['key'] === 'arknights') Mengambil event Arknights... @else Mengambil aktivitas dari API... @endif
-                    @else
-                        @if ($game['key'] === 'arknights') Worker belum dikonfigurasi; data contoh ditampilkan. @else Mengambil aktivitas dari API... @endif
+                    <span class="games-api-status-message" data-game-api-status-message>
+                        @if ($arknightsApiUrl)
+                            @if ($game['key'] === 'arknights') Mengambil event Arknights... @else Mengambil aktivitas dari API... @endif
+                        @else
+                            @if ($game['key'] === 'arknights') Worker belum dikonfigurasi; data contoh ditampilkan. @else Mengambil aktivitas dari API... @endif
+                        @endif
+                    </span>
+                    @if ($game['key'] === 'arknights' || !empty($game['activity_api_url']))
+                        <span class="games-source-badge" data-game-source-badge>
+                            {{ $game['key'] === 'arknights' ? 'Menunggu API' : 'API komunitas' }}
+                        </span>
                     @endif
                 </p>
 
@@ -190,6 +192,7 @@
     const loadCommunityActivityApi = async card => {
         const apiUrl = card.dataset.gameActivityApiUrl;
         const status = card.querySelector('[data-game-api-status]');
+        const statusMessage = status?.querySelector('[data-game-api-status-message]');
         const sourceBadge = card.querySelector('[data-game-source-badge]');
         const container = card.querySelector('[data-game-items]');
         if (!apiUrl || !container) return;
@@ -264,14 +267,14 @@
             if (sourceBadge) sourceBadge.textContent = `API komunitas${version ? ` · v${version}` : ''}`;
             if (status) {
                 status.dataset.state = 'live';
-                status.textContent = `Aktivitas ${card.dataset.gameName || 'game'} diperbarui dari API komunitas.`;
+                (statusMessage || status).textContent = `Aktivitas ${card.dataset.gameName || 'game'} diperbarui dari API komunitas.`;
             }
         } catch (error) {
             console.error('Community game activity API failed:', error);
             if (sourceBadge) sourceBadge.textContent = 'Data contoh';
             if (status) {
                 status.dataset.state = 'error';
-                status.textContent = `${error.message || 'API tidak dapat diakses.'} Data contoh ditampilkan.`;
+                (statusMessage || status).textContent = `${error.message || 'API tidak dapat diakses.'} Data contoh ditampilkan.`;
             }
         }
     };
@@ -279,12 +282,13 @@
     const loadArknights = async card => {
         const apiUrl = card.dataset.gameApiUrl;
         const status = card.querySelector('[data-game-api-status]');
+        const statusMessage = status?.querySelector('[data-game-api-status-message]');
         const sourceBadge = card.querySelector('[data-game-source-badge]');
         if (!apiUrl) {
             if (sourceBadge) sourceBadge.textContent = 'Data contoh';
             if (status) {
                 status.dataset.state = 'error';
-                status.textContent = 'Worker belum dikonfigurasi; data contoh ditampilkan.';
+                (statusMessage || status).textContent = 'Worker belum dikonfigurasi; data contoh ditampilkan.';
             }
             return;
         }
@@ -304,7 +308,7 @@
             if (sourceBadge) sourceBadge.textContent = data.stale ? 'Cache Arknights' : 'API Arknights';
             if (status) {
                 status.dataset.state = data.stale ? 'stale' : 'live';
-                status.textContent = data.stale
+                (statusMessage || status).textContent = data.stale
                     ? 'API sementara gagal; cache Arknights terakhir ditampilkan.'
                     : 'Event Arknights diperbarui dari API resmi.';
             }
@@ -313,7 +317,7 @@
             if (sourceBadge) sourceBadge.textContent = 'Data contoh';
             if (status) {
                 status.dataset.state = 'error';
-                status.textContent = 'API gagal; data contoh Arknights ditampilkan.';
+                (statusMessage || status).textContent = 'API gagal; data contoh Arknights ditampilkan.';
             }
         }
     };
