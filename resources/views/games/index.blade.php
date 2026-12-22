@@ -32,22 +32,7 @@
                     style="--game-accent: {{ $game['accent'] }}"
                 >
                 <header class="games-card-header">
-                    <span class="games-card-logo" aria-hidden="true">
-                        @if (!empty($game['logo_url']))
-                            <img
-                                src="{{ $game['logo_url'] }}"
-                                alt=""
-                                width="40"
-                                height="40"
-                                loading="lazy"
-                                decoding="async"
-                                style="width:100%;height:100%;object-fit:cover;border-radius:inherit;display:block;"
-                                onerror="this.parentElement.textContent='{{ $game['short_name'] }}'"
-                            >
-                        @else
-                            {{ $game['short_name'] }}
-                        @endif
-                    </span>
+                    <span class="games-card-logo" data-game-logo aria-hidden="true">{{ $game['short_name'] }}</span>
                     <div>
                         <h2>{{ $game['name'] }}</h2>
                         <p>{{ $game['description'] }}</p>
@@ -428,6 +413,49 @@
             setCachedJson(fullUrl, json, cacheTtlMs);
         }
         return json;
+    };
+
+    const LOGO_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+
+    const loadGameLogo = async card => {
+        const coversUrl = card.dataset.gameCoversApiUrl;
+        const logoBox = card.querySelector('[data-game-logo]');
+        if (!coversUrl || !logoBox) return;
+
+        try {
+            const siteData = await fetchWikiJson(coversUrl, {
+                action: 'query',
+                meta: 'siteinfo',
+                siprop: 'general',
+            }, LOGO_CACHE_TTL_MS);
+
+            const rawLogo = siteData?.query?.general?.logo || null;
+            if (!rawLogo) return;
+
+            let logoUrl = null;
+            try {
+                const parsed = new URL(rawLogo, coversUrl);
+                if (parsed.protocol === 'https:') logoUrl = parsed.href;
+            } catch {
+                return;
+            }
+            if (!logoUrl) return;
+
+            const img = document.createElement('img');
+            img.src = logoUrl;
+            img.alt = '';
+            img.width = 40;
+            img.height = 40;
+            img.loading = 'lazy';
+            img.decoding = 'async';
+            img.fetchPriority = 'low';
+            img.style.cssText = 'width:100%;height:100%;object-fit:contain;border-radius:inherit;display:block;';
+            img.addEventListener('load', () => {
+                logoBox.replaceChildren(img);
+            }, { once: true });
+        } catch (error) {
+            console.warn('Game logo could not be loaded:', card.dataset.gameCard, error);
+        }
     };
 
     const cleanEndfieldTitle = rawTitle => {
@@ -1119,6 +1147,7 @@
     };
 
     updateCountdowns();
+    document.querySelectorAll('[data-game-covers-api-url]').forEach(card => void loadGameLogo(card));
     document.querySelectorAll('[data-game-api-url]').forEach(card => void loadArknights(card));
     document.querySelectorAll('[data-game-activity-api-url]').forEach(card => void loadCommunityActivityApi(card));
     let countdownTimer = window.setInterval(updateCountdowns, 1000);
