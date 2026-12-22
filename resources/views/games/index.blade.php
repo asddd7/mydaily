@@ -193,14 +193,15 @@
             }
             const data = await response.json();
             if (!response.ok) throw new Error(data.message || `API aktivitas gagal (${response.status}).`);
-            const activities = Array.isArray(data.activities)
-                ? data.activities
-                : Array.isArray(data.events)
-                    ? data.events
-                    : Array.isArray(data.items)
-                        ? data.items
-                        : Array.isArray(data.data?.events)
-                            ? data.data.events
+            const payload = data && typeof data === 'object' && 'data' in data ? data.data : data;
+            const activities = Array.isArray(payload)
+                ? payload
+                : Array.isArray(payload?.activities)
+                    ? payload.activities
+                    : Array.isArray(payload?.events)
+                        ? payload.events
+                        : Array.isArray(payload?.items)
+                            ? payload.items
                             : null;
             if (!activities) throw new Error('Format data aktivitas tidak valid.');
 
@@ -212,7 +213,11 @@
                     if (!title) return null;
                     const kindValue = activity.kind || activity.type || activity.category || '';
                     const kind = typeof kindValue === 'string' ? kindValue.trim() : '';
-                    const descriptionValue = typeof activity.description === 'string' ? activity.description.trim() : '';
+                    const descriptionValue = typeof activity.description === 'string'
+                        ? activity.description.trim()
+                        : typeof activity.content === 'string'
+                            ? activity.content.trim()
+                            : '';
                     const description = [kind, descriptionValue].filter(Boolean).join(' · ');
                     return {
                         type: /mission|daily task/i.test(kind) ? 'mission' : 'event',
@@ -223,7 +228,7 @@
                         end_time_text: activity.end_time_text || activity.endTimeText || null,
                     };
                 })
-                .filter(item => item && (!item.ends_at || Date.parse(item.ends_at) >= Date.now()))
+                .filter((item, index) => item && !activities[index]?.is_livestream && (!item.ends_at || Date.parse(item.ends_at) >= Date.now()))
                 .sort((a, b) => Date.parse(a.starts_at || a.ends_at || 0) - Date.parse(b.starts_at || b.ends_at || 0));
 
             container.replaceChildren();
@@ -237,7 +242,8 @@
                 updateCountdowns();
             }
 
-            if (sourceBadge) sourceBadge.textContent = `API komunitas${data.version ? ` · v${data.version}` : ''}`;
+            const version = data.version || payload?.version;
+            if (sourceBadge) sourceBadge.textContent = `API komunitas${version ? ` · v${version}` : ''}`;
             if (status) {
                 status.dataset.state = 'live';
                 status.textContent = `Aktivitas ${card.dataset.gameName || 'game'} diperbarui dari API komunitas.`;
