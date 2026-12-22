@@ -22,7 +22,7 @@
                 class="card games-card"
                 data-game-card="{{ $game['key'] }}"
                 @if ($game['key'] === 'arknights') data-game-api-url="{{ $arknightsApiUrl }}" @endif
-                @if ($game['key'] === 'arknights') data-game-covers-api-url="https://starrailassistant.top/api/v1/activity/ak.json" @endif
+                @if ($game['key'] === 'arknights') data-game-covers-api-url="https://arknights.wiki.gg/api.php" @endif
                 @if (!empty($game['activity_api_url'])) data-game-activity-api-url="{{ $game['activity_api_url'] }}" @endif
                 data-game-name="{{ $game['name'] }}"
                 style="--game-accent: {{ $game['accent'] }}"
@@ -216,42 +216,67 @@
         if (!coversUrl || !container) return;
 
         try {
-            const response = await fetch(coversUrl, {
+            const params = new URLSearchParams({
+                action: 'cargoquery',
+                format: 'json',
+                tables: 'EventServerDetails',
+                fields: 'event,server,image,startTime,endTime',
+                where: "server='Global'",
+                limit: '500',
+                origin: '*',
+            });
+            const response = await fetch(`${coversUrl}?${params}`, {
                 method: 'GET',
                 mode: 'cors',
                 credentials: 'omit',
                 cache: 'no-cache',
                 headers: { Accept: 'application/json' },
             });
-            if (!response.ok) throw new Error(`API cover Arknights gagal (${response.status}).`);
+            if (!response.ok) throw new Error(`API event Global Arknights gagal (${response.status}).`);
             const data = await response.json();
-            if (!Array.isArray(data.activities)) throw new Error('API Arknights tidak mengirim daftar cover event.');
+            const eventRows = Array.isArray(data.cargoquery) ? data.cargoquery : [];
+            if (!eventRows.length) throw new Error('API Arknights tidak mengirim daftar event Global.');
 
-            const datedCovers = data.activities
-                .map(activity => ({
-                    startsAt: Date.parse(normalizeApiDate(activity.startTime || activity.start_time) || ''),
-                    endsAt: Date.parse(normalizeApiDate(activity.endTime || activity.end_time) || ''),
-                    cover: activity.cover,
-                }))
-                .filter(activity => Number.isFinite(activity.endsAt) && typeof activity.cover === 'string' && activity.cover.startsWith('https://'));
+            const datedCovers = eventRows
+                .map(row => row.title || {})
+                .map(activity => {
+                    const imageName = String(activity.image || '').replace(/^(?:file|image):/i, '').trim();
+                    return {
+                        name: String(activity.event || '').trim(),
+                        startsAt: Date.parse(normalizeApiDate(activity.startTime || activity.start_time) || ''),
+                        endsAt: Date.parse(normalizeApiDate(activity.endTime || activity.end_time) || ''),
+                        cover: imageName
+                            ? `https://arknights.wiki.gg/wiki/Special:FilePath/${encodeURIComponent(imageName)}`
+                            : null,
+                    };
+                })
+                .filter(activity => activity.name && Number.isFinite(activity.endsAt) && activity.cover);
 
+            const ignoredWords = new Set(['new', 'story', 'collection', 'side', 'event', 'rerun', 'season', 'battleplan', 'open', 'the']);
             let matchedCount = 0;
             container.querySelectorAll('.games-item').forEach((element, index) => {
                 const item = items[index];
                 if (item?.type === 'mission') return;
+                const title = String(item?.title || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
                 const startAt = Date.parse(normalizeApiDate(item?.starts_at || item?.startTime || item?.start_time) || '');
                 const endAt = Date.parse(normalizeApiDate(item?.ends_at || item?.endTime || item?.end_time) || '');
                 if (!Number.isFinite(endAt)) return;
                 const match = datedCovers
-                    .map(activity => ({
-                        ...activity,
-                        distance: Math.abs(activity.endsAt - endAt),
-                        startDistance: Number.isFinite(startAt) && Number.isFinite(activity.startsAt)
-                            ? Math.abs(activity.startsAt - startAt)
-                            : 0,
-                    }))
-                    .filter(activity => activity.distance <= 36 * 60 * 60 * 1000 && activity.startDistance <= 36 * 60 * 60 * 1000)
-                    .sort((a, b) => a.distance - b.distance)[0];
+                    .map(activity => {
+                        const eventTitle = activity.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+                        const titleWords = eventTitle.split(/[^a-z0-9]+/).filter(word => word.length > 2 && !ignoredWords.has(word));
+                        const matchedWords = titleWords.filter(word => title.includes(word)).length;
+                        return {
+                            ...activity,
+                            matchedWords,
+                            distance: Math.abs(activity.endsAt - endAt),
+                            startDistance: Number.isFinite(startAt) && Number.isFinite(activity.startsAt)
+                                ? Math.abs(activity.startsAt - startAt)
+                                : 0,
+                        };
+                    })
+                    .filter(activity => activity.matchedWords > 0 && activity.distance <= 36 * 60 * 60 * 1000 && activity.startDistance <= 36 * 60 * 60 * 1000)
+                    .sort((a, b) => b.matchedWords - a.matchedWords || a.distance - b.distance)[0];
                 if (!match || element.querySelector('.games-item-image')) return;
                 const image = document.createElement('img');
                 image.className = 'games-item-image';
@@ -266,13 +291,13 @@
             const statusMessage = card.querySelector('[data-game-api-status-message]');
             if (statusMessage) {
                 statusMessage.textContent = matchedCount
-                    ? `Event Arknights diperbarui; ${matchedCount} cover ditemukan.`
-                    : 'Data event Arknights tersedia, tetapi API gambar tidak memiliki cover dengan jadwal yang cocok.';
+                    ? `Event Arknights diperbarui; ${matchedCount} gambar Global ditemukan.`
+                    : 'API event Global terbaca, tetapi belum ada gambar yang cocok dengan nama dan jadwal event.';
             }
         } catch (error) {
             console.warn('Arknights event covers could not be loaded:', error);
             const statusMessage = card.querySelector('[data-game-api-status-message]');
-            if (statusMessage) statusMessage.textContent = 'Gambar event gagal diambil dari API Arknights.';
+            if (statusMessage) statusMessage.textContent = 'Data gambar event Global Arknights gagal diambil.';
         }
     };
 
