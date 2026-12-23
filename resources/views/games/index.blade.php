@@ -8,7 +8,7 @@
 
 @section('content')
 <div class="games-page">
-    <section class="card games-heading" style="display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap;">
+    <section class="card games-heading">
         <div>
             <p class="games-eyebrow">Jadwal aktivitas game</p>
             <h1>Game</h1>
@@ -16,10 +16,10 @@
         </div>
         <a
             href="{{ route('games.activities.index', $selectedGameKey ? ['game' => $selectedGameKey] : []) }}"
-            class="games-local-submit"
-            style="text-decoration:none;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;"
+            class="games-manage-link"
         >
-            Kelola misi/event lokal
+            <span>Kelola misi/event lokal</span>
+            <span aria-hidden="true">&rarr;</span>
         </a>
     </section>
 

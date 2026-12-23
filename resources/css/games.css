@@ -175,6 +175,43 @@
     font-weight: 600;
 }
 
+.content .games-page .games-manage-link {
+    display: inline-flex;
+    flex: 0 0 auto;
+    min-height: 42px;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    box-sizing: border-box;
+    padding: 10px 16px;
+    border: 1px solid #1d4ed8;
+    border-radius: 12px;
+    background: linear-gradient(135deg, #2563eb, #1d4ed8);
+    box-shadow: 0 8px 20px rgb(37 99 235 / 18%);
+    color: #fff;
+    font-size: 12px;
+    font-weight: 800;
+    line-height: 1;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: transform .16s ease, box-shadow .16s ease, filter .16s ease;
+}
+
+.content .games-page .games-manage-link:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 10px 24px rgb(37 99 235 / 24%);
+    filter: brightness(1.04);
+}
+
+.content .games-page .games-manage-link:active {
+    transform: translateY(0);
+}
+
+.content .games-page .games-manage-link:focus-visible {
+    outline: 3px solid rgb(37 99 235 / 30%);
+    outline-offset: 2px;
+}
+
 .content .games-page .games-eyebrow {
     color: #2563eb;
     font-size: 11px;
@@ -956,6 +993,10 @@
         align-items: flex-start;
         gap: 14px;
         padding: 20px;
+    }
+
+    .content .games-page .games-manage-link {
+        width: 100%;
     }
 
     .content .games-page .games-heading h1 {
