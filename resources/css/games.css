@@ -188,7 +188,7 @@
     border-radius: 12px;
     background: linear-gradient(135deg, #2563eb, #1d4ed8);
     box-shadow: 0 8px 20px rgb(37 99 235 / 18%);
-    color: #fff;
+    color: #fff !important;
     font-size: 12px;
     font-weight: 800;
     line-height: 1;
