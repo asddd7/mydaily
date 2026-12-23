@@ -161,6 +161,11 @@ class GameController extends Controller
     public function activities(Request $request): View
     {
         $userId = $request->attributes->get('currentUser')->id;
+        $workerBaseUrl = rtrim((string) config('services.cloudflare_push.url'), '/');
+        $arknightsApiUrl = filter_var($workerBaseUrl, FILTER_VALIDATE_URL)
+            && str_starts_with($workerBaseUrl, 'https://')
+            ? $workerBaseUrl.'/games/arknights'
+            : null;
         $games = $this->gamesList();
         $selectedGameKey = $request->query('game');
         $selectedGameKey = is_string($selectedGameKey) && array_key_exists($selectedGameKey, self::GAME_OPTIONS)
@@ -193,6 +198,7 @@ class GameController extends Controller
             'selectedGameKey' => $selectedGameKey,
             'activities' => $activities,
             'counts' => $counts,
+            'arknightsApiUrl' => $arknightsApiUrl,
         ]);
     }
 
