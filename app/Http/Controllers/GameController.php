@@ -2,15 +2,15 @@
 
 namespace App\Http\Controllers;
 
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\View\View;
-use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Validation\Rule;
-use Illuminate\Support\Carbon;
+use Illuminate\View\View;
 
 class GameController extends Controller
 {
@@ -21,15 +21,9 @@ class GameController extends Controller
         'silver-palace' => 'Silver Palace',
     ];
 
-    public function index(Request $request): View
+    private function gamesList(): array
     {
-        $userId = $request->attributes->get('currentUser')->id;
-        $workerBaseUrl = rtrim((string) config('services.cloudflare_push.url'), '/');
-        $arknightsApiUrl = filter_var($workerBaseUrl, FILTER_VALIDATE_URL)
-            && str_starts_with($workerBaseUrl, 'https://')
-            ? $workerBaseUrl.'/games/arknights'
-            : null;
-        $games = [
+        return [
             [
                 'key' => 'arknights',
                 'name' => 'Arknights',
@@ -122,12 +116,24 @@ class GameController extends Controller
                 ],
             ],
         ];
+    }
 
+    public function index(Request $request): View
+    {
+        $userId = $request->attributes->get('currentUser')->id;
+        $workerBaseUrl = rtrim((string) config('services.cloudflare_push.url'), '/');
+        $arknightsApiUrl = filter_var($workerBaseUrl, FILTER_VALIDATE_URL)
+            && str_starts_with($workerBaseUrl, 'https://')
+            ? $workerBaseUrl.'/games/arknights'
+            : null;
+
+        $games = $this->gamesList();
         $selectedGame = $request->query('game');
         $selectedGame = is_string($selectedGame)
             ? collect($games)->firstWhere('key', $selectedGame)
             : null;
         $visibleGames = $selectedGame ? [$selectedGame] : $games;
+
         $localActivities = DB::table('game_activities')
             ->where('user_id', $userId)
             ->whereIn('game_key', collect($visibleGames)->pluck('key'))
@@ -137,6 +143,7 @@ class GameController extends Controller
             ->orderBy('id')
             ->get()
             ->groupBy('game_key');
+
         $visibleGames = collect($visibleGames)->map(function (array $game) use ($localActivities): array {
             $game['local_items'] = $localActivities->get($game['key'], collect());
 
@@ -151,6 +158,44 @@ class GameController extends Controller
         ]);
     }
 
+    public function activities(Request $request): View
+    {
+        $userId = $request->attributes->get('currentUser')->id;
+        $games = $this->gamesList();
+        $selectedGameKey = $request->query('game');
+        $selectedGameKey = is_string($selectedGameKey) && array_key_exists($selectedGameKey, self::GAME_OPTIONS)
+            ? $selectedGameKey
+            : null;
+
+        $query = DB::table('game_activities')
+            ->where('user_id', $userId)
+            ->orderBy('is_completed')
+            ->orderByRaw('due_at IS NULL')
+            ->orderBy('due_at')
+            ->orderBy('id');
+
+        if ($selectedGameKey) {
+            $query->where('game_key', $selectedGameKey);
+        }
+
+        $activities = $query->get();
+
+        $counts = DB::table('game_activities')
+            ->where('user_id', $userId)
+            ->selectRaw('game_key, COUNT(*) as total, SUM(CASE WHEN is_completed = 0 THEN 1 ELSE 0 END) as pending')
+            ->groupBy('game_key')
+            ->get()
+            ->keyBy('game_key');
+
+        return view('games.activities', [
+            'allGames' => $games,
+            'gameOptions' => self::GAME_OPTIONS,
+            'selectedGameKey' => $selectedGameKey,
+            'activities' => $activities,
+            'counts' => $counts,
+        ]);
+    }
+
     public function storeLocalActivity(Request $request): RedirectResponse
     {
         $data = $request->validate([
@@ -158,7 +203,7 @@ class GameController extends Controller
             'type' => ['required', Rule::in(['event', 'mission'])],
             'title' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:2000'],
-            'due_at' => ['nullable', 'date_format:Y-m-d\\TH:i'],
+            'due_at' => ['nullable', 'date_format:Y-m-d\TH:i'],
         ]);
         $userId = $request->attributes->get('currentUser')->id;
 
@@ -174,8 +219,41 @@ class GameController extends Controller
             'updated_at' => now(),
         ]);
 
-        return redirect()->route('games.index', ['game' => $data['game_key']])
-            ->with('status', 'Misi/event berhasil ditambahkan ke daftar lokal.');
+        return redirect()->route('games.activities.index', ['game' => $data['game_key']])
+            ->with('status', 'Misi/event berhasil ditambahkan ke database lokal.');
+    }
+
+    public function updateLocalActivity(Request $request, int $activity): RedirectResponse
+    {
+        $userId = $request->attributes->get('currentUser')->id;
+        $localActivity = DB::table('game_activities')
+            ->where('id', $activity)
+            ->where('user_id', $userId)
+            ->first();
+        abort_unless($localActivity, 404);
+
+        $data = $request->validate([
+            'game_key' => ['required', 'string', Rule::in(array_keys(self::GAME_OPTIONS))],
+            'type' => ['required', Rule::in(['event', 'mission'])],
+            'title' => ['required', 'string', 'max:255'],
+            'description' => ['nullable', 'string', 'max:2000'],
+            'due_at' => ['nullable', 'date_format:Y-m-d\TH:i'],
+        ]);
+
+        DB::table('game_activities')
+            ->where('id', $activity)
+            ->where('user_id', $userId)
+            ->update([
+                'game_key' => $data['game_key'],
+                'type' => $data['type'],
+                'title' => trim($data['title']),
+                'description' => filled($data['description'] ?? null) ? trim($data['description']) : null,
+                'due_at' => !empty($data['due_at']) ? Carbon::parse($data['due_at'])->format('Y-m-d H:i:s') : null,
+                'updated_at' => now(),
+            ]);
+
+        return redirect()->route('games.activities.index', ['game' => $data['game_key']])
+            ->with('status', 'Misi/event lokal berhasil diperbarui.');
     }
 
     public function toggleLocalActivity(Request $request, int $activity): RedirectResponse
@@ -195,7 +273,7 @@ class GameController extends Controller
                 'updated_at' => now(),
             ]);
 
-        return redirect()->route('games.index', ['game' => $localActivity->game_key]);
+        return back()->with('status', $localActivity->is_completed ? 'Ditandai belum selesai.' : 'Ditandai selesai.');
     }
 
     public function destroyLocalActivity(Request $request, int $activity): RedirectResponse
@@ -212,8 +290,7 @@ class GameController extends Controller
             ->where('user_id', $userId)
             ->delete();
 
-        return redirect()->route('games.index', ['game' => $localActivity->game_key])
-            ->with('status', 'Misi/event lokal dihapus.');
+        return back()->with('status', 'Misi/event lokal dihapus.');
     }
 
     public function silverPalaceActivities(): JsonResponse
@@ -242,5 +319,4 @@ class GameController extends Controller
             ], 502);
         }
     }
-
 }

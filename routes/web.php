@@ -87,6 +87,10 @@ Route::post('/dashboard/check-out', [DashboardController::class, 'checkOut'])->n
 Route::get('/games', [GameController::class, 'index'])->name('games.index');
 Route::post('/games/activities', [GameController::class, 'storeLocalActivity'])
     ->name('games.activities.store');
+Route::get('/games/activities', [GameController::class, 'activities'])
+    ->name('games.activities.index');
+Route::put('/games/activities/{activity}', [GameController::class, 'updateLocalActivity'])
+    ->name('games.activities.update');
 Route::patch('/games/activities/{activity}/toggle', [GameController::class, 'toggleLocalActivity'])
     ->whereNumber('activity')
     ->name('games.activities.toggle');
