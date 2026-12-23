@@ -222,6 +222,17 @@ class GameController extends Controller
             ->first();
 
         if ($existing) {
+            if (empty($existing->image_url) && filled($data['image_url'] ?? null)) {
+                DB::table('game_activities')
+                    ->where('id', $existing->id)
+                    ->where('user_id', $userId)
+                    ->update([
+                        'image_url' => trim($data['image_url']),
+                        'updated_at' => now(),
+                    ]);
+                $existing = DB::table('game_activities')->where('id', $existing->id)->first();
+            }
+
             if ($request->expectsJson()) {
                 return response()->json([
                     'already_exists' => true,
@@ -231,7 +242,7 @@ class GameController extends Controller
             }
 
             return redirect()->route('games.activities.index', ['game' => $data['game_key']])
-                ->with('status', 'Misi/event ini sudah ada di database lokal.');
+                ->with('status', 'Misi/event sudah ada; foto event diperbarui jika sebelumnya kosong.');
         }
 
         $dueAt = !empty($data['due_at'])
