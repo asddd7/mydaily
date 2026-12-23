@@ -113,6 +113,9 @@
                                             @endif
                                         </div>
                                         <h4>{{ $localItem->title }}</h4>
+                                        @if (!empty($localItem->image_url))
+                                            <img class="games-local-item-image" src="{{ $localItem->image_url }}" alt="Foto {{ $localItem->title }}" loading="lazy" referrerpolicy="no-referrer">
+                                        @endif
                                         @if ($localItem->description)
                                             <p>{{ $localItem->description }}</p>
                                         @endif
@@ -329,6 +332,16 @@
         const h4 = document.createElement('h4');
         h4.textContent = savedItem.title;
         copy.append(meta, h4);
+        if (savedItem.image_url) {
+            const image = document.createElement('img');
+            image.className = 'games-local-item-image';
+            image.src = savedItem.image_url;
+            image.alt = `Foto ${savedItem.title}`;
+            image.loading = 'lazy';
+            image.referrerPolicy = 'no-referrer';
+            image.addEventListener('error', () => image.remove(), { once: true });
+            copy.append(image);
+        }
         if (savedItem.description) {
             const p = document.createElement('p');
             p.textContent = savedItem.description;
@@ -404,6 +417,7 @@
                         type: item.type === 'mission' ? 'mission' : 'event',
                         title: String(item.title).slice(0, 255),
                         description: item.description ? String(item.description).slice(0, 2000) : null,
+                        image_url: item.image ? String(item.image).slice(0, 2048) : null,
                         due_at: formatDueAtInputJakarta(item.ends_at) || null,
                     }),
                 });
@@ -573,7 +587,7 @@
                     .filter(activity => activity.matchedWords > 0 && activity.distance <= 36 * 60 * 60 * 1000 && activity.startDistance <= 36 * 60 * 60 * 1000)
                     .sort((a, b) => b.matchedWords - a.matchedWords || a.distance - b.distance)[0];
                 if (!match || element.querySelector('.games-item-image')) return;
-                matchedEvents.push({ element, imageName: match.imageName });
+                matchedEvents.push({ element, imageName: match.imageName, item });
             });
 
             if (!matchedEvents.length) {
@@ -615,13 +629,14 @@
                     : `${loadedCount} gambar event Global berhasil dimuat.`;
             };
 
-            matchedEvents.forEach(({ element, imageName }) => {
+            matchedEvents.forEach(({ element, imageName, item }) => {
                 const imageUrl = imageUrls.get(normalizeFileName(imageName));
                 if (!imageUrl || !imageUrl.startsWith('https://')) {
                     failedCount += 1;
                     updateImageStatus();
                     return;
                 }
+                if (item && !item.image) item.image = imageUrl;
                 const image = document.createElement('img');
                 image.className = 'games-item-image';
                 image.src = imageUrl;

@@ -767,6 +767,33 @@
     text-decoration: line-through;
 }
 
+.content .games-activities-page .games-crud-image-preview,
+.content .games-activities-page .games-crud-item-image,
+.content .games-page .games-local-item-image {
+    display: block;
+    width: min(100%, 360px);
+    max-height: 190px;
+    margin-top: 10px;
+    border: 1px solid #dbe3ef;
+    border-radius: 12px;
+    object-fit: cover;
+    background: #f1f5f9;
+}
+
+.content .games-activities-page .games-crud-image-preview[hidden] {
+    display: none;
+}
+
+.content .games-activities-page .games-crud-image-preview {
+    width: min(100%, 280px);
+    aspect-ratio: 16 / 9;
+}
+
+.content .games-page .games-local-item-image {
+    width: min(100%, 240px);
+    max-height: 130px;
+}
+
 .content .games-activities-page .games-crud-actions {
     display: flex;
     align-items: center;

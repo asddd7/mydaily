@@ -209,6 +209,7 @@ class GameController extends Controller
             'type' => ['required', Rule::in(['event', 'mission'])],
             'title' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:2000'],
+            'image_url' => ['nullable', 'url:https', 'max:2048'],
             'due_at' => ['nullable', 'date_format:Y-m-d\TH:i'],
         ]);
         $userId = $request->attributes->get('currentUser')->id;
@@ -243,6 +244,7 @@ class GameController extends Controller
             'type' => $data['type'],
             'title' => $title,
             'description' => filled($data['description'] ?? null) ? trim($data['description']) : null,
+            'image_url' => filled($data['image_url'] ?? null) ? trim($data['image_url']) : null,
             'due_at' => $dueAt,
             'is_completed' => false,
             'created_at' => now(),
@@ -271,6 +273,7 @@ class GameController extends Controller
             'type' => $activity->type === 'mission' ? 'mission' : 'event',
             'title' => (string) $activity->title,
             'description' => $activity->description ? (string) $activity->description : null,
+            'image_url' => $activity->image_url ? (string) $activity->image_url : null,
             'due_at' => $activity->due_at ? (string) $activity->due_at : null,
             'due_at_label' => $activity->due_at
                 ? Carbon::parse($activity->due_at)->timezone('Asia/Jakarta')->translatedFormat('d M Y, H:i').' WIB'
@@ -295,6 +298,7 @@ class GameController extends Controller
             'type' => ['required', Rule::in(['event', 'mission'])],
             'title' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:2000'],
+            'image_url' => ['nullable', 'url:https', 'max:2048'],
             'due_at' => ['nullable', 'date_format:Y-m-d\TH:i'],
         ]);
 
@@ -306,6 +310,7 @@ class GameController extends Controller
                 'type' => $data['type'],
                 'title' => trim($data['title']),
                 'description' => filled($data['description'] ?? null) ? trim($data['description']) : null,
+                'image_url' => filled($data['image_url'] ?? null) ? trim($data['image_url']) : null,
                 'due_at' => !empty($data['due_at']) ? Carbon::parse($data['due_at'])->format('Y-m-d H:i:s') : null,
                 'updated_at' => now(),
             ]);

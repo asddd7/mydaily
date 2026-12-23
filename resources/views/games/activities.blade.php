@@ -50,6 +50,7 @@
                         <option
                             value="{{ $option['key'] }}"
                             data-api-url="{{ $optionApiUrl }}"
+                            data-covers-api-url="{{ $option['covers_api_url'] ?? '' }}"
                             @selected(old('game_key', $selectedGameKey ?? $allGames[0]['key']) === $option['key'])
                         >
                             {{ $option['name'] }}
@@ -82,6 +83,12 @@
                 Catatan <span>(opsional)</span>
                 <textarea name="description" id="activity-description-input" rows="2" maxlength="2000" placeholder="Catatan atau target tambahan">{{ old('description') }}</textarea>
                 @error('description') <span class="games-local-error">{{ $message }}</span> @enderror
+            </label>
+            <label class="games-local-form-wide">
+                Foto event <span>(diambil otomatis dari berita jika tersedia; bisa diganti dengan URL gambar HTTPS)</span>
+                <input type="url" name="image_url" id="activity-image-input" value="{{ old('image_url') }}" maxlength="2048" placeholder="https://...">
+                @error('image_url') <span class="games-local-error">{{ $message }}</span> @enderror
+                <img id="activity-image-preview" class="games-crud-image-preview" alt="Pratinjau foto event" @if (!old('image_url')) hidden @else src="{{ old('image_url') }}" @endif>
             </label>
             <label>
                 Tenggat <span>(opsional)</span>
@@ -159,6 +166,9 @@
                                 @endif
                             </div>
                             <h3>{{ $localItem->title }}</h3>
+                            @if (!empty($localItem->image_url))
+                                <img class="games-crud-item-image" src="{{ $localItem->image_url }}" alt="Foto {{ $localItem->title }}" loading="lazy" referrerpolicy="no-referrer">
+                            @endif
                             @if ($localItem->description)
                                 <p>{{ $localItem->description }}</p>
                             @endif
@@ -189,6 +199,10 @@
                                     <label class="games-local-form-wide">
                                         Catatan <span>(opsional)</span>
                                         <textarea name="description" rows="2" maxlength="2000">{{ $localItem->description }}</textarea>
+                                    </label>
+                                    <label class="games-local-form-wide">
+                                        URL foto event <span>(opsional, HTTPS)</span>
+                                        <input type="url" name="image_url" value="{{ $localItem->image_url }}" maxlength="2048" placeholder="https://...">
                                     </label>
                                     <label>
                                         Tenggat <span>(opsional)</span>
@@ -229,6 +243,8 @@
     const typeSelect = document.getElementById('activity-type-select');
     const titleInput = document.getElementById('activity-title-input');
     const descInput = document.getElementById('activity-description-input');
+    const imageInput = document.getElementById('activity-image-input');
+    const imagePreview = document.getElementById('activity-image-preview');
     const dueInput = document.getElementById('activity-due-input');
     if (!gameSelect || !picker) return;
 
@@ -298,6 +314,61 @@
         }).format(date);
     };
 
+    const loadArknightsNewsImages = async (items, apiUrl) => {
+        if (!apiUrl || !items.length) return items;
+        try {
+            const cargoUrl = new URL(apiUrl);
+            cargoUrl.search = new URLSearchParams({
+                action: 'cargoquery', format: 'json', tables: 'EventServerDetails',
+                fields: 'event,server,image,startTime,endTime', where: "server='Global'",
+                limit: '500', origin: '*',
+            }).toString();
+            const cargoResponse = await fetch(cargoUrl, { headers: { Accept: 'application/json' } });
+            if (!cargoResponse.ok) return items;
+            const cargoData = await cargoResponse.json();
+            const covers = (cargoData.cargoquery || []).map(row => row.title || {}).map(entry => ({
+                name: String(entry.event || '').trim(),
+                image: String(entry.image || '').replace(/^(?:file|image):/i, '').trim(),
+                end: Date.parse(normalizeApiDate(entry.endTime || entry.end_time) || ''),
+            })).filter(entry => entry.name && entry.image && Number.isFinite(entry.end));
+            const normalize = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+            const ignored = new Set(['new', 'story', 'collection', 'side', 'event', 'rerun', 'season', 'battleplan', 'open', 'the']);
+            const matches = items.map(item => {
+                if (item.image || item.type === 'mission') return null;
+                const title = normalize(item.title);
+                const end = Date.parse(item.ends_at || '');
+                if (!Number.isFinite(end)) return null;
+                const candidates = covers.map(cover => {
+                    const words = normalize(cover.name).split(/[^a-z0-9]+/).filter(word => word.length > 2 && !ignored.has(word));
+                    return { ...cover, score: words.filter(word => title.includes(word)).length, distance: Math.abs(end - cover.end) };
+                }).filter(cover => cover.score > 0 && cover.distance < 36 * 60 * 60 * 1000)
+                    .sort((a, b) => b.score - a.score || a.distance - b.distance);
+                return candidates[0] ? { item, image: candidates[0].image } : null;
+            }).filter(Boolean);
+            if (!matches.length) return items;
+
+            const fileUrl = new URL(apiUrl);
+            fileUrl.search = new URLSearchParams({
+                action: 'query', format: 'json', prop: 'imageinfo', iiprop: 'url',
+                titles: [...new Set(matches.map(match => `File:${match.image}`))].join('|'), origin: '*',
+            }).toString();
+            const fileResponse = await fetch(fileUrl, { headers: { Accept: 'application/json' } });
+            if (!fileResponse.ok) return items;
+            const fileData = await fileResponse.json();
+            const urls = new Map(Object.values(fileData.query?.pages || {}).map(page => [
+                String(page.title || '').replace(/^(?:file|image):/i, '').replace(/_/g, ' ').trim().toLowerCase(),
+                page.imageinfo?.[0]?.url || null,
+            ]));
+            matches.forEach(match => {
+                const url = urls.get(match.image.replace(/_/g, ' ').toLowerCase());
+                if (url && url.startsWith('https://')) match.item.image = url;
+            });
+        } catch (error) {
+            console.info('Foto event Arknights tidak tersedia di pemilih aktivitas.', error);
+        }
+        return items;
+    };
+
     const localizeSilverPalaceActivity = activity => {
         const translations = [
             [/开幕签到/, 'Login Pembukaan (Opening Sign In)'],
@@ -323,6 +394,10 @@
                 type: item.type === 'mission' ? 'mission' : 'event',
                 title: String(item.title || '').trim(),
                 description: String(item.description || '').trim(),
+                image: typeof (item.image || item.cover || item.banner || item.image_url || item.imageUrl) === 'string'
+                    && String(item.image || item.cover || item.banner || item.image_url || item.imageUrl).startsWith('https://')
+                    ? String(item.image || item.cover || item.banner || item.image_url || item.imageUrl)
+                    : '',
                 ends_at: normalizeApiDate(item.ends_at || item.endTime || item.end_time),
             })).filter(i => i.title);
         }
@@ -352,12 +427,15 @@
                         : '');
                 const description = [kind, rawDesc].filter(Boolean).join(' · ');
                 const endsAt = normalizeApiDate(activity.endTime || activity.end_time || activity.ends_at);
+                const rawImage = activity.image || activity.cover || activity.banner || activity.image_url || activity.imageUrl;
+                const image = typeof rawImage === 'string' && rawImage.startsWith('https://') ? rawImage : '';
                 if (!title || activity.is_livestream) return null;
                 if (endsAt && Date.parse(endsAt) < Date.now()) return null;
                 return {
                     type: /mission|daily task/i.test(kind) ? 'mission' : 'event',
                     title,
                     description,
+                    image,
                     ends_at: endsAt,
                 };
             })
@@ -389,6 +467,7 @@
         const selectedOption = gameSelect.selectedOptions[0];
         const gameKey = gameSelect.value;
         const apiUrl = selectedOption?.dataset.apiUrl || '';
+        const coversApiUrl = selectedOption?.dataset.coversApiUrl || '';
 
         if (!apiUrl) {
             renderOptions([]);
@@ -429,7 +508,8 @@
             });
             if (!response.ok) throw new Error(`HTTP ${response.status}`);
             const data = await response.json();
-            const items = parseItems(gameKey, data);
+            let items = parseItems(gameKey, data);
+            if (gameKey === 'arknights') items = await loadArknightsNewsImages(items, coversApiUrl);
             memoryItems.set(gameKey, items);
             writeCache(gameKey, items);
             if (gameSelect.value === gameKey) {
@@ -454,9 +534,25 @@
         if (typeSelect) typeSelect.value = item.type === 'mission' ? 'mission' : 'event';
         if (titleInput) titleInput.value = item.title;
         if (descInput) descInput.value = item.description || '';
+        if (imageInput) {
+            imageInput.value = item.image || '';
+            imageInput.dispatchEvent(new Event('input', { bubbles: true }));
+        }
         if (dueInput) dueInput.value = formatDueAtJakarta(item.ends_at);
         if (statusEl) statusEl.textContent = 'Form diisi otomatis dari news — silakan ubah jika perlu lalu klik Simpan.';
     });
+
+    if (imageInput && imagePreview) {
+        const syncImagePreview = () => {
+            const value = imageInput.value.trim();
+            imagePreview.hidden = !value;
+            if (value) imagePreview.src = value;
+            else imagePreview.removeAttribute('src');
+        };
+        imageInput.addEventListener('input', syncImagePreview);
+        imagePreview.addEventListener('error', () => { imagePreview.hidden = true; }, { once: true });
+        syncImagePreview();
+    }
 
     gameSelect.addEventListener('change', () => {
         void loadNewsForSelectedGame();
