@@ -593,13 +593,21 @@
 
 .content .games-activities-page .games-crud-create-form {
     margin-top: 0;
+    border-top: 1px solid #dbe5f1;
+    border-radius: 12px;
 }
 
 .content .games-activities-page .games-crud-list-header {
+    position: relative !important;
+    inset: auto !important;
+    z-index: auto !important;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
+    min-width: 0;
+    padding: 0;
+    background: transparent;
 }
 
 .content .games-activities-page .games-crud-list-header h2 {
@@ -761,6 +769,8 @@
 .content .games-activities-page .games-crud-edit-form {
     width: 100%;
     margin-top: 8px;
+    border-top: 1px solid #dbe5f1;
+    border-radius: 10px;
     box-shadow: 0 6px 18px rgb(15 23 42 / 5%);
 }
 

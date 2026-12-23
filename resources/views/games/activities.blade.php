@@ -77,7 +77,7 @@
     </section>
 
     <section class="card games-local-manager games-crud-list-panel">
-        <header class="games-crud-list-header">
+        <div class="games-crud-list-header">
             <div>
                 <p class="games-eyebrow">Daftar tersimpan</p>
                 <h2>Misi &amp; event lokal</h2>
@@ -90,7 +90,7 @@
                 </p>
             </div>
             <span class="games-crud-total" aria-label="{{ $activities->count() }} item">{{ $activities->count() }}</span>
-        </header>
+        </div>
 
         <nav class="games-crud-filters" aria-label="Filter daftar berdasarkan game">
             <a
