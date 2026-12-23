@@ -88,7 +88,7 @@
                 Foto event <span>(diambil otomatis dari berita jika tersedia; bisa diganti dengan URL gambar HTTPS)</span>
                 <input type="url" name="image_url" id="activity-image-input" value="{{ old('image_url') }}" maxlength="2048" placeholder="https://...">
                 @error('image_url') <span class="games-local-error">{{ $message }}</span> @enderror
-                <img id="activity-image-preview" class="games-crud-image-preview" alt="Pratinjau foto event" @if (!old('image_url')) hidden @else src="{{ old('image_url') }}" @endif>
+                <img id="activity-image-preview" class="games-crud-image-preview" alt="Pratinjau foto event" referrerpolicy="no-referrer" @if (!old('image_url')) hidden @else src="{{ old('image_url') }}" @endif>
             </label>
             <label>
                 Tenggat <span>(opsional)</span>
@@ -248,18 +248,20 @@
     const dueInput = document.getElementById('activity-due-input');
     if (!gameSelect || !picker) return;
 
-    const CACHE_PREFIX = 'mydaily_news_picker_v1_';
+    const CACHE_PREFIX = 'mydaily_news_picker_v2_';
+    const WIKI_CACHE_PREFIX = 'mydaily_games_v1_';
     const CACHE_TTL_MS = 5 * 60 * 1000;
+    const WIKI_CACHE_TTL_MS = 30 * 60 * 1000;
     const memoryItems = new Map();
     let currentItems = [];
 
-    const readCache = key => {
+    const readJsonCache = (prefix, key) => {
         try {
-            const raw = window.localStorage.getItem(CACHE_PREFIX + key);
+            const raw = window.localStorage.getItem(prefix + key);
             if (!raw) return null;
             const parsed = JSON.parse(raw);
             if (!parsed || Date.now() > parsed.expiresAt) {
-                window.localStorage.removeItem(CACHE_PREFIX + key);
+                window.localStorage.removeItem(prefix + key);
                 return null;
             }
             return parsed.data;
@@ -268,13 +270,34 @@
         }
     };
 
-    const writeCache = (key, data) => {
+    const writeJsonCache = (prefix, key, data, ttlMs) => {
         try {
-            window.localStorage.setItem(CACHE_PREFIX + key, JSON.stringify({
-                expiresAt: Date.now() + CACHE_TTL_MS,
+            window.localStorage.setItem(prefix + key, JSON.stringify({
+                expiresAt: Date.now() + ttlMs,
                 data,
             }));
         } catch {}
+    };
+
+    const readCache = key => readJsonCache(CACHE_PREFIX, key);
+    const writeCache = (key, data) => writeJsonCache(CACHE_PREFIX, key, data, CACHE_TTL_MS);
+
+    const fetchWikiJson = async (apiUrl, paramsObj, ttlMs = WIKI_CACHE_TTL_MS) => {
+        const params = new URLSearchParams({ format: 'json', origin: '*', ...paramsObj });
+        const fullUrl = `${apiUrl}?${params}`;
+        const cached = readJsonCache(WIKI_CACHE_PREFIX, fullUrl);
+        if (cached) return cached;
+        const response = await fetch(fullUrl, {
+            method: 'GET',
+            mode: 'cors',
+            credentials: 'omit',
+            cache: 'default',
+            headers: { Accept: 'application/json' },
+        });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const data = await response.json();
+        writeJsonCache(WIKI_CACHE_PREFIX, fullUrl, data, ttlMs);
+        return data;
     };
 
     const normalizeApiDate = value => {
@@ -283,6 +306,35 @@
         const hasTimezone = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(sourceDate);
         const timestamp = Date.parse(hasTimezone ? sourceDate : `${sourceDate}+08:00`);
         return Number.isFinite(timestamp) ? new Date(timestamp).toISOString() : null;
+    };
+
+    const normalizeText = value => String(value || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase();
+
+    const normalizeFileName = name => String(name || '')
+        .replace(/^(?:file|image):/i, '')
+        .replace(/_/g, ' ')
+        .trim()
+        .toLowerCase();
+
+    const pickHttpsUrl = url => (typeof url === 'string' && url.startsWith('https://') ? url : '');
+
+    const resolveWikiFiles = async (apiUrl, fileNames) => {
+        const unique = [...new Set(fileNames.map(n => String(n || '').replace(/^(?:file|image):/i, '').trim()).filter(Boolean))];
+        if (!unique.length) return new Map();
+        const fileData = await fetchWikiJson(apiUrl, {
+            action: 'query',
+            prop: 'imageinfo',
+            iiprop: 'url',
+            iiurlwidth: '600',
+            titles: unique.slice(0, 50).map(n => `File:${n}`).join('|'),
+        });
+        return new Map(Object.values(fileData.query?.pages || {}).map(page => [
+            normalizeFileName(page.title),
+            pickHttpsUrl(page.imageinfo?.[0]?.thumburl || page.imageinfo?.[0]?.url),
+        ]));
     };
 
     const formatDueAtJakarta = isoString => {
@@ -317,54 +369,251 @@
     const loadArknightsNewsImages = async (items, apiUrl) => {
         if (!apiUrl || !items.length) return items;
         try {
-            const cargoUrl = new URL(apiUrl);
-            cargoUrl.search = new URLSearchParams({
-                action: 'cargoquery', format: 'json', tables: 'EventServerDetails',
-                fields: 'event,server,image,startTime,endTime', where: "server='Global'",
-                limit: '500', origin: '*',
-            }).toString();
-            const cargoResponse = await fetch(cargoUrl, { headers: { Accept: 'application/json' } });
-            if (!cargoResponse.ok) return items;
-            const cargoData = await cargoResponse.json();
-            const covers = (cargoData.cargoquery || []).map(row => row.title || {}).map(entry => ({
-                name: String(entry.event || '').trim(),
-                image: String(entry.image || '').replace(/^(?:file|image):/i, '').trim(),
-                end: Date.parse(normalizeApiDate(entry.endTime || entry.end_time) || ''),
-            })).filter(entry => entry.name && entry.image && Number.isFinite(entry.end));
-            const normalize = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+            const cargoData = await fetchWikiJson(apiUrl, {
+                action: 'cargoquery',
+                tables: 'EventServerDetails',
+                fields: 'event,server,image,startTime,endTime',
+                where: "server='Global'",
+                limit: '500',
+            });
+            const covers = (Array.isArray(cargoData.cargoquery) ? cargoData.cargoquery : [])
+                .map(row => row.title || {})
+                .map(entry => ({
+                    name: String(entry.event || '').trim(),
+                    image: String(entry.image || '').replace(/^(?:file|image):/i, '').trim(),
+                    start: Date.parse(normalizeApiDate(entry.startTime || entry.start_time) || ''),
+                    end: Date.parse(normalizeApiDate(entry.endTime || entry.end_time) || ''),
+                }))
+                .filter(entry => entry.name && entry.image && Number.isFinite(entry.end));
             const ignored = new Set(['new', 'story', 'collection', 'side', 'event', 'rerun', 'season', 'battleplan', 'open', 'the']);
+            const maxDistanceMs = 36 * 60 * 60 * 1000;
             const matches = items.map(item => {
                 if (item.image || item.type === 'mission') return null;
-                const title = normalize(item.title);
+                const title = normalizeText(item.title);
+                const start = Date.parse(item.starts_at || '');
                 const end = Date.parse(item.ends_at || '');
                 if (!Number.isFinite(end)) return null;
-                const candidates = covers.map(cover => {
-                    const words = normalize(cover.name).split(/[^a-z0-9]+/).filter(word => word.length > 2 && !ignored.has(word));
-                    return { ...cover, score: words.filter(word => title.includes(word)).length, distance: Math.abs(end - cover.end) };
-                }).filter(cover => cover.score > 0 && cover.distance < 36 * 60 * 60 * 1000)
-                    .sort((a, b) => b.score - a.score || a.distance - b.distance);
-                return candidates[0] ? { item, image: candidates[0].image } : null;
+                const best = covers.map(cover => {
+                    const words = normalizeText(cover.name).split(/[^a-z0-9]+/).filter(w => w.length > 2 && !ignored.has(w));
+                    return {
+                        ...cover,
+                        score: words.filter(w => title.includes(w)).length,
+                        distance: Math.abs(end - cover.end),
+                        startDistance: Number.isFinite(start) && Number.isFinite(cover.start) ? Math.abs(start - cover.start) : 0,
+                    };
+                }).filter(c => c.score > 0 && c.distance <= maxDistanceMs && c.startDistance <= maxDistanceMs)
+                    .sort((a, b) => b.score - a.score || a.distance - b.distance)[0];
+                return best ? { item, image: best.image } : null;
             }).filter(Boolean);
             if (!matches.length) return items;
 
-            const fileUrl = new URL(apiUrl);
-            fileUrl.search = new URLSearchParams({
-                action: 'query', format: 'json', prop: 'imageinfo', iiprop: 'url',
-                titles: [...new Set(matches.map(match => `File:${match.image}`))].join('|'), origin: '*',
-            }).toString();
-            const fileResponse = await fetch(fileUrl, { headers: { Accept: 'application/json' } });
-            if (!fileResponse.ok) return items;
-            const fileData = await fileResponse.json();
-            const urls = new Map(Object.values(fileData.query?.pages || {}).map(page => [
-                String(page.title || '').replace(/^(?:file|image):/i, '').replace(/_/g, ' ').trim().toLowerCase(),
-                page.imageinfo?.[0]?.url || null,
-            ]));
+            const urls = await resolveWikiFiles(apiUrl, matches.map(m => m.image));
             matches.forEach(match => {
-                const url = urls.get(match.image.replace(/_/g, ' ').toLowerCase());
-                if (url && url.startsWith('https://')) match.item.image = url;
+                const url = urls.get(normalizeFileName(match.image));
+                if (url) match.item.image = url;
             });
         } catch (error) {
             console.info('Foto event Arknights tidak tersedia di pemilih aktivitas.', error);
+        }
+        return items;
+    };
+
+    const cleanEndfieldTitle = rawTitle => String(rawTitle || '')
+        .replace(/^\[[^\]]+\]\s*/g, '')
+        .replace(/\((?:event|banner|rerun|phase\s*\d+|v?\d+\.\d+)\)/gi, '')
+        .replace(/\b(?:narrative|operator|trial|limited|time|sign[\s-]?in|chartered|headhunting|re-?factor)\b/gi, '')
+        .replace(/[:\-–—]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+    const loadEndfieldNewsImages = async (items, apiUrl) => {
+        if (!apiUrl || !items.length) return items;
+        try {
+            const [eventsData, bannersData] = await Promise.all([
+                fetchWikiJson(apiUrl, {
+                    action: 'cargoquery',
+                    tables: 'Events',
+                    fields: 'Event,Type,Image,AsiaStartTime,AsiaEndTime,AmeuStartTime,AmeuEndTime',
+                    limit: '500',
+                }),
+                fetchWikiJson(apiUrl, {
+                    action: 'cargoquery',
+                    tables: 'Banners',
+                    fields: 'Banner,Image,AsiaStartTime,AsiaEndTime,AmeuStartTime,AmeuEndTime',
+                    limit: '500',
+                }),
+            ]);
+            const toEntry = (row, nameField) => {
+                const entry = row?.title || {};
+                const name = String(entry[nameField] || '').trim();
+                const image = String(entry.Image || '').replace(/^(?:file|image):/i, '').trim();
+                if (!name || !image) return null;
+                const pairs = [
+                    { start: Date.parse(normalizeApiDate(entry.AsiaStartTime) || ''), end: Date.parse(normalizeApiDate(entry.AsiaEndTime) || '') },
+                    { start: Date.parse(normalizeApiDate(entry.AmeuStartTime) || ''), end: Date.parse(normalizeApiDate(entry.AmeuEndTime) || '') },
+                ].filter(p => Number.isFinite(p.end));
+                return { name, normalizedName: normalizeText(name), image, pairs };
+            };
+            const covers = [
+                ...(Array.isArray(eventsData?.cargoquery) ? eventsData.cargoquery : []).map(r => toEntry(r, 'Event')),
+                ...(Array.isArray(bannersData?.cargoquery) ? bannersData.cargoquery : []).map(r => toEntry(r, 'Banner')),
+            ].filter(Boolean);
+            const ignored = new Set(['new', 'event', 'banner', 'rerun', 'season', 'phase', 'version', 'update', 'limited', 'time', 'sign', 'in', 'narrative', 'operator', 'trial', 'headhunting', 'chartered', 're', 'factor', 'the', 'and', 'for', 'of', 'is']);
+            const maxDistanceMs = 36 * 60 * 60 * 1000;
+            const matches = items.map(item => {
+                if (item.image || item.type === 'mission') return null;
+                const rawTitle = normalizeText(item.title);
+                const cleaned = normalizeText(cleanEndfieldTitle(item.title));
+                const end = Date.parse(item.ends_at || '');
+                const start = Date.parse(item.starts_at || '');
+                const best = covers.map(cover => {
+                    const words = cover.normalizedName.split(/[^a-z0-9]+/).filter(w => w.length > 2 && !ignored.has(w));
+                    const exactHit = cleaned && cover.normalizedName && (cover.normalizedName.includes(cleaned) || cleaned.includes(cover.normalizedName));
+                    const score = (exactHit ? 10 : 0) + words.filter(w => rawTitle.includes(w) || cleaned.includes(w)).length;
+                    const bestDistance = Number.isFinite(end)
+                        ? Math.min(...cover.pairs.map(p => Math.abs(end - p.end)), Infinity)
+                        : Infinity;
+                    const startOk = !Number.isFinite(start) || cover.pairs.some(p => !Number.isFinite(p.start) || Math.abs(start - p.start) <= maxDistanceMs);
+                    return { ...cover, score, bestDistance, startOk };
+                }).filter(c => c.score > 0 && (c.bestDistance <= maxDistanceMs || c.score >= 10) && c.startOk)
+                    .sort((a, b) => b.score - a.score || a.bestDistance - b.bestDistance)[0];
+                return best ? { item, image: best.image } : null;
+            }).filter(Boolean);
+            if (!matches.length) return items;
+
+            const urls = await resolveWikiFiles(apiUrl, matches.map(m => m.image));
+            matches.forEach(match => {
+                const url = urls.get(normalizeFileName(match.image));
+                if (url) match.item.image = url;
+            });
+        } catch (error) {
+            console.info('Foto event Endfield tidak tersedia di pemilih aktivitas.', error);
+        }
+        return items;
+    };
+
+    const cleanStarRailTitle = rawTitle => String(rawTitle || '')
+        .replace(/["'“”‘’]/g, '')
+        .replace(/\((?:event|warp|rerun|phase\s*\d+|v?\d+\.\d+)\)/gi, '')
+        .replace(/\b(?:version|ver\.?)\s*\d+\.\d+\b/gi, '')
+        .replace(/\b(?:character event warp|light cone event warp|collaboration warp|event warp|double drops|planar fissure|realm of the strange|garden of plenty)\b/gi, '')
+        .replace(/[:\-–—]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+    const cleanSilverPalaceTitle = rawTitle => {
+        const source = String(rawTitle || '').trim();
+        const parenMatch = source.match(/\(([^)]+)\)/);
+        if (parenMatch) {
+            const inside = parenMatch[1].replace(/^banner\s+/i, '').trim();
+            const before = source.replace(/\([^)]*\)/g, '').trim();
+            if (inside.length >= 4 && !/^fase\s*\d+$/i.test(inside) && /^[a-z0-9\s:'\-]+$/i.test(inside)) {
+                return /^banner\s+/i.test(parenMatch[1].trim()) && before.length >= 4 ? before : inside;
+            }
+            return before;
+        }
+        return source
+            .replace(/[:\-–—]\s*(?:fase|phase)\s*\d+/gi, '')
+            .replace(/\b(?:aktivitas|event|banner)\b/gi, '')
+            .replace(/\s+/g, ' ')
+            .trim();
+    };
+
+    const pickBestFandomImage = (imageTitles = [], query = '') => {
+        const ignored = /(?:icon|logo|badge|button|arrow|avatar|sticker|emoji|currency|stellar[\s_]jade|credit|pass|tooltip|frame|border|rank|element|path|star|rating|\.svg$)/i;
+        const preferred = /(?:event|warp|banner|splash|key[\s_-]?art|promo|poster|notice|cover|header)/i;
+        const words = query.toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 2);
+        const candidates = imageTitles
+            .map(name => String(name || '').trim())
+            .filter(name => /^File:/i.test(name) && /\.(?:png|jpe?g|webp)$/i.test(name) && !ignored.test(name));
+        if (!candidates.length) return null;
+        return candidates
+            .map(name => {
+                const lower = name.toLowerCase();
+                const wordHits = words.filter(w => lower.includes(w)).length;
+                const bonus = preferred.test(lower) ? 10 : 0;
+                return { name, score: bonus + wordHits * 3 };
+            })
+            .sort((a, b) => b.score - a.score)[0].name;
+    };
+
+    const loadFandomNewsImages = async (gameKey, items, apiUrl) => {
+        if (!apiUrl || !items.length) return items;
+        const targets = items.filter(item => !item.image && item.type !== 'mission');
+        if (!targets.length) return items;
+        try {
+            const matchedPages = await Promise.all(targets.map(async item => {
+                const query = gameKey === 'silver-palace'
+                    ? cleanSilverPalaceTitle(item.title)
+                    : cleanStarRailTitle(item.title);
+                if (!query) return null;
+                try {
+                    const data = await fetchWikiJson(apiUrl, {
+                        action: 'query',
+                        list: 'search',
+                        srsearch: query,
+                        srlimit: '5',
+                    });
+                    const results = Array.isArray(data?.query?.search) ? data.query.search : [];
+                    const pattern = gameKey === 'silver-palace' ? /event|banner|revelation|sign/i : /event|warp/i;
+                    const best = results.find(r => pattern.test(r.title)) || results[0];
+                    return best ? { item, query, pageTitle: best.title } : null;
+                } catch {
+                    return null;
+                }
+            }));
+            const validMatches = matchedPages.filter(Boolean);
+            if (!validMatches.length) return items;
+
+            const uniqueTitles = [...new Set(validMatches.map(m => m.pageTitle))];
+            const pageData = await fetchWikiJson(apiUrl, {
+                action: 'query',
+                prop: 'pageimages|images',
+                piprop: 'thumbnail',
+                pithumbsize: '480',
+                imlimit: '50',
+                redirects: '1',
+                titles: uniqueTitles.slice(0, 50).join('|'),
+            });
+            const redirects = new Map((pageData?.query?.redirects || []).map(r => [normalizeFileName(r.from), normalizeFileName(r.to)]));
+            const pagesByTitle = new Map();
+            Object.values(pageData?.query?.pages || {}).forEach(page => {
+                pagesByTitle.set(normalizeFileName(page.title), page);
+            });
+
+            const fallbackFiles = [];
+            validMatches.forEach(match => {
+                const key = normalizeFileName(match.pageTitle);
+                const resolvedKey = redirects.get(key) || key;
+                const page = pagesByTitle.get(resolvedKey) || pagesByTitle.get(key);
+                const thumb = pickHttpsUrl(page?.thumbnail?.source);
+                if (thumb) {
+                    match.item.image = thumb;
+                    return;
+                }
+                const picked = pickBestFandomImage((page?.images || []).map(img => img.title), match.query);
+                if (picked) fallbackFiles.push({ item: match.item, fileTitle: picked });
+            });
+
+            if (fallbackFiles.length) {
+                const urls = await resolveWikiFiles(apiUrl, fallbackFiles.map(f => f.fileTitle));
+                fallbackFiles.forEach(f => {
+                    const url = urls.get(normalizeFileName(f.fileTitle));
+                    if (url) f.item.image = url;
+                });
+            }
+        } catch (error) {
+            console.info('Foto event Fandom tidak tersedia di pemilih aktivitas.', gameKey, error);
+        }
+        return items;
+    };
+
+    const loadWikiImagesForGame = async (gameKey, items, coversApiUrl) => {
+        if (!coversApiUrl || !items.length) return items;
+        if (gameKey === 'arknights') return loadArknightsNewsImages(items, coversApiUrl);
+        if (gameKey === 'endfield') return loadEndfieldNewsImages(items, coversApiUrl);
+        if (gameKey === 'starrail' || gameKey === 'silver-palace') {
+            return loadFandomNewsImages(gameKey, items, coversApiUrl);
         }
         return items;
     };
@@ -394,10 +643,8 @@
                 type: item.type === 'mission' ? 'mission' : 'event',
                 title: String(item.title || '').trim(),
                 description: String(item.description || '').trim(),
-                image: typeof (item.image || item.cover || item.banner || item.image_url || item.imageUrl) === 'string'
-                    && String(item.image || item.cover || item.banner || item.image_url || item.imageUrl).startsWith('https://')
-                    ? String(item.image || item.cover || item.banner || item.image_url || item.imageUrl)
-                    : '',
+                image: pickHttpsUrl(item.image || item.cover || item.banner || item.image_url || item.imageUrl),
+                starts_at: normalizeApiDate(item.starts_at || item.startTime || item.start_time),
                 ends_at: normalizeApiDate(item.ends_at || item.endTime || item.end_time),
             })).filter(i => i.title);
         }
@@ -426,9 +673,9 @@
                         ? activity.content.trim()
                         : '');
                 const description = [kind, rawDesc].filter(Boolean).join(' · ');
+                const startsAt = normalizeApiDate(activity.startTime || activity.start_time || activity.starts_at);
                 const endsAt = normalizeApiDate(activity.endTime || activity.end_time || activity.ends_at);
-                const rawImage = activity.image || activity.cover || activity.banner || activity.image_url || activity.imageUrl;
-                const image = typeof rawImage === 'string' && rawImage.startsWith('https://') ? rawImage : '';
+                const image = pickHttpsUrl(activity.image || activity.cover || activity.banner || activity.image_url || activity.imageUrl);
                 if (!title || activity.is_livestream) return null;
                 if (endsAt && Date.parse(endsAt) < Date.now()) return null;
                 return {
@@ -436,6 +683,7 @@
                     title,
                     description,
                     image,
+                    starts_at: startsAt,
                     ends_at: endsAt,
                 };
             })
@@ -457,7 +705,8 @@
             option.value = String(index);
             const tag = item.type === 'mission' ? '[Misi]' : '[Event]';
             const endLabel = item.ends_at ? ` · s/d ${formatShortDate(item.ends_at)}` : '';
-            option.textContent = `${tag} ${item.title}${endLabel}`;
+            const photoLabel = item.image ? ' [Foto]' : '';
+            option.textContent = `${tag} ${item.title}${endLabel}${photoLabel}`;
             picker.append(option);
         });
         picker.disabled = items.length === 0;
@@ -478,7 +727,8 @@
         if (memoryItems.has(gameKey)) {
             const items = memoryItems.get(gameKey);
             renderOptions(items);
-            if (statusEl) statusEl.textContent = `${items.length} event/misi siap dipilih.`;
+            const withPhoto = items.filter(i => i.image).length;
+            if (statusEl) statusEl.textContent = `${items.length} event/misi siap dipilih (${withPhoto} ada foto).`;
             return;
         }
 
@@ -486,7 +736,8 @@
         if (cached) {
             memoryItems.set(gameKey, cached);
             renderOptions(cached);
-            if (statusEl) statusEl.textContent = `${cached.length} event/misi siap dipilih.`;
+            const withPhoto = cached.filter(i => i.image).length;
+            if (statusEl) statusEl.textContent = `${cached.length} event/misi siap dipilih (${withPhoto} ada foto).`;
             return;
         }
 
@@ -494,7 +745,7 @@
         picker.replaceChildren();
         const loadingOpt = document.createElement('option');
         loadingOpt.value = '';
-        loadingOpt.textContent = 'Memuat daftar event/misi...';
+        loadingOpt.textContent = 'Memuat daftar event/misi & foto...';
         picker.append(loadingOpt);
         if (statusEl) statusEl.textContent = '';
 
@@ -509,13 +760,14 @@
             if (!response.ok) throw new Error(`HTTP ${response.status}`);
             const data = await response.json();
             let items = parseItems(gameKey, data);
-            if (gameKey === 'arknights') items = await loadArknightsNewsImages(items, coversApiUrl);
+            items = await loadWikiImagesForGame(gameKey, items, coversApiUrl);
             memoryItems.set(gameKey, items);
             writeCache(gameKey, items);
             if (gameSelect.value === gameKey) {
                 renderOptions(items);
+                const withPhoto = items.filter(i => i.image).length;
                 if (statusEl) statusEl.textContent = items.length
-                    ? `${items.length} event/misi aktif siap dipilih.`
+                    ? `${items.length} event/misi aktif siap dipilih (${withPhoto} ada foto).`
                     : 'Tidak ada event/misi aktif; silakan isi manual.';
             }
         } catch (error) {
@@ -539,18 +791,26 @@
             imageInput.dispatchEvent(new Event('input', { bubbles: true }));
         }
         if (dueInput) dueInput.value = formatDueAtJakarta(item.ends_at);
-        if (statusEl) statusEl.textContent = 'Form diisi otomatis dari news — silakan ubah jika perlu lalu klik Simpan.';
+        if (statusEl) {
+            statusEl.textContent = item.image
+                ? 'Form & foto event diisi otomatis dari news — silakan ubah jika perlu lalu klik Simpan.'
+                : 'Form diisi otomatis, tapi foto belum ditemukan untuk item ini (bisa tempel URL HTTPS manual).';
+        }
     });
 
     if (imageInput && imagePreview) {
         const syncImagePreview = () => {
             const value = imageInput.value.trim();
-            imagePreview.hidden = !value;
-            if (value) imagePreview.src = value;
-            else imagePreview.removeAttribute('src');
+            if (value && value.startsWith('https://')) {
+                imagePreview.src = value;
+                imagePreview.hidden = false;
+            } else {
+                imagePreview.hidden = true;
+                imagePreview.removeAttribute('src');
+            }
         };
         imageInput.addEventListener('input', syncImagePreview);
-        imagePreview.addEventListener('error', () => { imagePreview.hidden = true; }, { once: true });
+        imagePreview.addEventListener('error', () => { imagePreview.hidden = true; });
         syncImagePreview();
     }
 
