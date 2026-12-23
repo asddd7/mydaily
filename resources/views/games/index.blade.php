@@ -7,7 +7,7 @@
 @endpush
 
 @section('content')
-<div class="games-page">
+<div class="games-page" data-csrf-token="{{ csrf_token() }}" data-game-store-url="{{ route('games.activities.store') }}">
     <section class="card games-heading">
         <div>
             <p class="games-eyebrow">Jadwal aktivitas game</p>
@@ -36,6 +36,7 @@
                     @endif
                     @if (!empty($game['activity_api_url'])) data-game-activity-api-url="{{ $game['activity_api_url'] }}" @endif
                     data-game-name="{{ $game['name'] }}"
+                    data-game-saved-titles="{{ json_encode($game['local_items']->pluck('title')->values()->all()) }}"
                     style="--game-accent: {{ $game['accent'] }}"
                 >
                 <header class="games-card-header">
@@ -229,7 +230,206 @@
         return { title, description };
     };
 
-    const createItem = item => {
+    const pageRoot = document.querySelector('.games-page');
+    const csrfToken = pageRoot?.dataset.csrfToken || document.querySelector('meta[name="csrf-token"]')?.content || '';
+    const storeActivityUrl = pageRoot?.dataset.gameStoreUrl || '';
+
+    const normalizeSavedTitle = value => String(value || '').trim().toLowerCase();
+
+    const getSavedTitleSet = card => {
+        if (!card) return new Set();
+        if (!card._savedTitleSet) {
+            try {
+                const parsed = JSON.parse(card.dataset.gameSavedTitles || '[]');
+                card._savedTitleSet = new Set(Array.isArray(parsed) ? parsed.map(normalizeSavedTitle) : []);
+            } catch {
+                card._savedTitleSet = new Set();
+            }
+        }
+        return card._savedTitleSet;
+    };
+
+    const formatDueAtInputJakarta = isoString => {
+        if (!isoString) return '';
+        const date = new Date(isoString);
+        if (!Number.isFinite(date.getTime())) return '';
+        const parts = new Intl.DateTimeFormat('en-CA', {
+            timeZone: 'Asia/Jakarta',
+            year: 'numeric',
+            month: '2-digit',
+            day: '2-digit',
+            hour: '2-digit',
+            minute: '2-digit',
+            hour12: false,
+        }).formatToParts(date);
+        const map = Object.fromEntries(parts.map(p => [p.type, p.value]));
+        const hour = map.hour === '24' ? '00' : map.hour;
+        return `${map.year}-${map.month}-${map.day}T${hour}:${map.minute}`;
+    };
+
+    const appendLocalActivityRow = (card, savedItem) => {
+        if (!card || !savedItem) return;
+        const localSection = card.querySelector('.games-local-list');
+        if (!localSection) return;
+
+        localSection.querySelector('.games-local-empty')?.remove();
+
+        let list = localSection.querySelector('.games-local-items');
+        if (!list) {
+            list = document.createElement('div');
+            list.className = 'games-local-items';
+            localSection.append(list);
+        }
+
+        if (list.querySelector(`[data-local-activity-id="${savedItem.id}"]`)) return;
+
+        const article = document.createElement('article');
+        article.className = `games-local-item${savedItem.is_completed ? ' is-completed' : ''}`;
+        article.dataset.localActivityId = String(savedItem.id);
+
+        const toggleForm = document.createElement('form');
+        toggleForm.action = savedItem.toggle_url;
+        toggleForm.method = 'POST';
+        toggleForm.className = 'games-local-toggle';
+        const toggleToken = document.createElement('input');
+        toggleToken.type = 'hidden';
+        toggleToken.name = '_token';
+        toggleToken.value = csrfToken;
+        const toggleMethod = document.createElement('input');
+        toggleMethod.type = 'hidden';
+        toggleMethod.name = '_method';
+        toggleMethod.value = 'PATCH';
+        const label = document.createElement('label');
+        label.className = 'games-local-check-control';
+        label.title = savedItem.is_completed ? 'Tandai belum selesai' : 'Tandai selesai';
+        const checkbox = document.createElement('input');
+        checkbox.type = 'checkbox';
+        checkbox.checked = Boolean(savedItem.is_completed);
+        checkbox.setAttribute('aria-label', `${label.title}: ${savedItem.title}`);
+        checkbox.addEventListener('change', () => toggleForm.requestSubmit());
+        const box = document.createElement('span');
+        box.setAttribute('aria-hidden', 'true');
+        label.append(checkbox, box);
+        toggleForm.append(toggleToken, toggleMethod, label);
+
+        const copy = document.createElement('div');
+        copy.className = 'games-local-item-copy';
+        const meta = document.createElement('div');
+        meta.className = 'games-local-item-meta';
+        const badge = document.createElement('span');
+        badge.className = `games-item-type games-item-type-${savedItem.type === 'mission' ? 'mission' : 'event'}`;
+        badge.textContent = savedItem.type === 'mission' ? 'Misi' : 'Event';
+        meta.append(badge);
+        if (savedItem.due_at && savedItem.due_at_label) {
+            const time = document.createElement('time');
+            time.dateTime = savedItem.due_at;
+            time.textContent = savedItem.due_at_label;
+            meta.append(time);
+        }
+        const h4 = document.createElement('h4');
+        h4.textContent = savedItem.title;
+        copy.append(meta, h4);
+        if (savedItem.description) {
+            const p = document.createElement('p');
+            p.textContent = savedItem.description;
+            copy.append(p);
+        }
+
+        const deleteForm = document.createElement('form');
+        deleteForm.action = savedItem.delete_url;
+        deleteForm.method = 'POST';
+        deleteForm.className = 'games-local-delete';
+        deleteForm.addEventListener('submit', event => {
+            if (!window.confirm('Hapus item lokal ini?')) event.preventDefault();
+        });
+        const delToken = document.createElement('input');
+        delToken.type = 'hidden';
+        delToken.name = '_token';
+        delToken.value = csrfToken;
+        const delMethod = document.createElement('input');
+        delMethod.type = 'hidden';
+        delMethod.name = '_method';
+        delMethod.value = 'DELETE';
+        const delBtn = document.createElement('button');
+        delBtn.type = 'submit';
+        delBtn.setAttribute('aria-label', `Hapus ${savedItem.title}`);
+        delBtn.title = 'Hapus';
+        delBtn.textContent = '×';
+        deleteForm.append(delToken, delMethod, delBtn);
+
+        article.append(toggleForm, copy, deleteForm);
+        list.prepend(article);
+
+        const counter = localSection.querySelector('.games-local-list-heading span:last-child');
+        if (counter) {
+            const current = parseInt(counter.textContent || '0', 10);
+            if (Number.isFinite(current)) counter.textContent = String(current + 1);
+        }
+    };
+
+    const createAdoptButton = (item, card) => {
+        if (!card || !storeActivityUrl || !item?.title) return null;
+        const gameKey = card.dataset.gameCard;
+        if (!gameKey) return null;
+
+        const savedSet = getSavedTitleSet(card);
+        const titleKey = normalizeSavedTitle(item.title);
+        const isAlreadySaved = savedSet.has(titleKey);
+
+        const actions = document.createElement('div');
+        actions.className = 'games-item-actions';
+
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = `games-adopt-btn${isAlreadySaved ? ' is-saved' : ''}`;
+        button.textContent = isAlreadySaved ? '✓ Di aktivitas' : '+ Ambil ke aktivitas';
+        button.disabled = isAlreadySaved;
+
+        button.addEventListener('click', async () => {
+            if (button.disabled) return;
+            button.disabled = true;
+            button.textContent = 'Menyimpan...';
+
+            try {
+                const response = await fetch(storeActivityUrl, {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: {
+                        'Accept': 'application/json',
+                        'Content-Type': 'application/json',
+                        'X-CSRF-TOKEN': csrfToken,
+                    },
+                    body: JSON.stringify({
+                        game_key: gameKey,
+                        type: item.type === 'mission' ? 'mission' : 'event',
+                        title: String(item.title).slice(0, 255),
+                        description: item.description ? String(item.description).slice(0, 2000) : null,
+                        due_at: formatDueAtInputJakarta(item.ends_at) || null,
+                    }),
+                });
+                const payload = await response.json();
+                if (!response.ok) {
+                    throw new Error(payload?.message || `Gagal menyimpan (${response.status}).`);
+                }
+
+                savedSet.add(titleKey);
+                button.classList.add('is-saved');
+                button.textContent = '✓ Di aktivitas';
+                if (!payload.already_exists && payload.item) {
+                    appendLocalActivityRow(card, payload.item);
+                }
+            } catch (error) {
+                console.error('Gagal mengambil misi/event ke aktivitas:', error);
+                button.disabled = false;
+                button.textContent = 'Coba lagi';
+            }
+        });
+
+        actions.append(button);
+        return actions;
+    };
+
+    const createItem = (item, card = null) => {
         const section = document.createElement('section');
         section.className = 'games-item';
         if (item.image) {
@@ -273,6 +473,8 @@
             time.textContent = item.end_time_text;
             section.append(time);
         }
+        const adoptAction = createAdoptButton(item, card);
+        if (adoptAction) section.append(adoptAction);
         return section;
     };
 
@@ -296,7 +498,7 @@
                     if (parsedUrl.protocol === 'https:') image = parsedUrl.href;
                 } catch {}
             }
-            container.append(createItem({ ...item, image }));
+            container.append(createItem({ ...item, image }, card));
         });
     };
 
@@ -1137,7 +1339,7 @@
                 empty.textContent = 'Tidak ada aktivitas aktif atau yang akan datang.';
                 container.append(empty);
             } else {
-                items.forEach(item => container.append(createItem(item)));
+                items.forEach(item => container.append(createItem(item, card)));
                 updateCountdowns();
                 if (card.dataset.gameCard === 'endfield' && card.dataset.gameCoversApiUrl) {
                     void loadEndfieldCovers(card, items);

@@ -939,6 +939,47 @@
     overflow-wrap: anywhere;
 }
 
+
+.content .games-page .games-item-actions {
+    display: flex;
+    align-items: center;
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px dashed #e2e8f0;
+}
+
+.content .games-page .games-adopt-btn {
+    display: inline-flex;
+    min-height: 32px;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    padding: 6px 11px;
+    border: 1px solid #bfdbfe;
+    border-radius: 9px;
+    background: #eff6ff;
+    color: #1d4ed8;
+    cursor: pointer;
+    font: inherit;
+    font-size: 11px;
+    font-weight: 800;
+    transition: background-color .15s ease, border-color .15s ease, color .15s ease;
+}
+
+.content .games-page .games-adopt-btn:hover:not(:disabled) {
+    border-color: #2563eb;
+    background: #2563eb;
+    color: #fff;
+}
+
+.content .games-page .games-adopt-btn.is-saved,
+.content .games-page .games-adopt-btn:disabled {
+    border-color: #bbf7d0;
+    background: #f0fdf4;
+    color: #15803d;
+    cursor: default;
+}
+
 .content .games-page .games-item time {
     color: #94a3b8;
     font-size: 10px;

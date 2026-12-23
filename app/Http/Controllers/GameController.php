@@ -196,7 +196,7 @@ class GameController extends Controller
         ]);
     }
 
-    public function storeLocalActivity(Request $request): RedirectResponse
+    public function storeLocalActivity(Request $request): RedirectResponse|JsonResponse
     {
         $data = $request->validate([
             'game_key' => ['required', 'string', Rule::in(array_keys(self::GAME_OPTIONS))],
@@ -206,21 +206,73 @@ class GameController extends Controller
             'due_at' => ['nullable', 'date_format:Y-m-d\TH:i'],
         ]);
         $userId = $request->attributes->get('currentUser')->id;
+        $title = trim($data['title']);
 
-        DB::table('game_activities')->insert([
+        $existing = DB::table('game_activities')
+            ->where('user_id', $userId)
+            ->where('game_key', $data['game_key'])
+            ->whereRaw('LOWER(TRIM(title)) = ?', [mb_strtolower($title)])
+            ->first();
+
+        if ($existing) {
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'already_exists' => true,
+                    'message' => 'Misi/event ini sudah ada di aktivitas lokal.',
+                    'item' => $this->serializeLocalActivity($existing),
+                ]);
+            }
+
+            return redirect()->route('games.activities.index', ['game' => $data['game_key']])
+                ->with('status', 'Misi/event ini sudah ada di database lokal.');
+        }
+
+        $dueAt = !empty($data['due_at'])
+            ? Carbon::parse($data['due_at'])->format('Y-m-d H:i:s')
+            : null;
+
+        $id = DB::table('game_activities')->insertGetId([
             'user_id' => $userId,
             'game_key' => $data['game_key'],
             'type' => $data['type'],
-            'title' => trim($data['title']),
+            'title' => $title,
             'description' => filled($data['description'] ?? null) ? trim($data['description']) : null,
-            'due_at' => !empty($data['due_at']) ? Carbon::parse($data['due_at'])->format('Y-m-d H:i:s') : null,
+            'due_at' => $dueAt,
             'is_completed' => false,
             'created_at' => now(),
             'updated_at' => now(),
         ]);
 
+        if ($request->expectsJson()) {
+            $created = DB::table('game_activities')->where('id', $id)->first();
+
+            return response()->json([
+                'already_exists' => false,
+                'message' => 'Misi/event berhasil diambil ke aktivitas lokal.',
+                'item' => $this->serializeLocalActivity($created),
+            ], 201);
+        }
+
         return redirect()->route('games.activities.index', ['game' => $data['game_key']])
             ->with('status', 'Misi/event berhasil ditambahkan ke database lokal.');
+    }
+
+    private function serializeLocalActivity(object $activity): array
+    {
+        return [
+            'id' => (int) $activity->id,
+            'game_key' => (string) $activity->game_key,
+            'type' => $activity->type === 'mission' ? 'mission' : 'event',
+            'title' => (string) $activity->title,
+            'description' => $activity->description ? (string) $activity->description : null,
+            'due_at' => $activity->due_at ? (string) $activity->due_at : null,
+            'due_at_label' => $activity->due_at
+                ? Carbon::parse($activity->due_at)->timezone('Asia/Jakarta')->translatedFormat('d M Y, H:i').' WIB'
+                : null,
+            'is_completed' => (bool) $activity->is_completed,
+            'toggle_url' => route('games.activities.toggle', $activity->id),
+            'delete_url' => route('games.activities.destroy', $activity->id),
+        ];
     }
 
     public function updateLocalActivity(Request $request, int $activity): RedirectResponse
