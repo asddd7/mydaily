@@ -412,14 +412,21 @@
                         'Content-Type': 'application/json',
                         'X-CSRF-TOKEN': csrfToken,
                     },
-                    body: JSON.stringify({
-                        game_key: gameKey,
-                        type: item.type === 'mission' ? 'mission' : 'event',
-                        title: String(item.title).slice(0, 255),
-                        description: item.description ? String(item.description).slice(0, 2000) : null,
-                        image_url: item.image ? String(item.image).slice(0, 2048) : null,
-                        due_at: formatDueAtInputJakarta(item.ends_at) || null,
-                    }),
+                    body: JSON.stringify((() => {
+                        const liveImgEl = actions.closest('.games-item')?.querySelector('.games-item-image');
+                        const liveImage = liveImgEl?.currentSrc || liveImgEl?.src || item.image || null;
+                        const safeImageUrl = typeof liveImage === 'string' && liveImage.startsWith('https://')
+                            ? liveImage.slice(0, 2048)
+                            : null;
+                        return {
+                            game_key: gameKey,
+                            type: item.type === 'mission' ? 'mission' : 'event',
+                            title: String(item.title).slice(0, 255),
+                            description: item.description ? String(item.description).slice(0, 2000) : null,
+                            image_url: safeImageUrl,
+                            due_at: formatDueAtInputJakarta(item.ends_at) || null,
+                        };
+                    })()),
                 });
                 const payload = await response.json();
                 if (!response.ok) {
