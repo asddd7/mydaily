@@ -7,28 +7,24 @@
 @endpush
 
 @section('content')
-<div class="games-page">
-    <section class="card games-heading" style="display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap;">
+<div class="games-page games-activities-page">
+    <section class="card games-heading games-activities-heading">
         <div>
             <p class="games-eyebrow">Database checklist pribadi</p>
             <h1>Kelola Misi &amp; Event</h1>
-            <p>Tambah, edit, ceklis, atau hapus target misi dan event lokal tanpa memenuhi timeline berita game.</p>
+            <p>Atur target lokalmu, tandai yang selesai, dan pisahkan dari timeline berita game.</p>
         </div>
-        <a
-            href="{{ route('games.index', $selectedGameKey ? ['game' => $selectedGameKey] : []) }}"
-            class="games-local-submit"
-            style="text-decoration:none;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;background:transparent;color:inherit;border:1px solid currentColor;opacity:.85;"
-        >
-            &larr; Kembali ke Game
+        <a href="{{ route('games.index', $selectedGameKey ? ['game' => $selectedGameKey] : []) }}" class="games-back-link">
+            <span aria-hidden="true">←</span> Kembali ke Game
         </a>
     </section>
 
-    <section class="card games-local-manager" id="game-local-form">
+    <section class="card games-local-manager games-crud-form-panel" id="game-local-form">
         <div class="games-local-manager-heading">
             <div>
                 <p class="games-eyebrow">Tambah baru</p>
-                <h2>Form misi &amp; event</h2>
-                <p>Data yang disimpan akan otomatis muncul di checklist pada halaman Game.</p>
+                <h2>Tambah misi atau event</h2>
+                <p>Data tersimpan di akunmu dan muncul di checklist game terkait.</p>
             </div>
         </div>
 
@@ -40,7 +36,7 @@
             <p class="games-local-error" role="alert">Periksa kembali isian form di bawah ini.</p>
         @endif
 
-        <form action="{{ route('games.activities.store') }}" method="POST" class="games-local-form" style="margin-top:14px;">
+        <form action="{{ route('games.activities.store') }}" method="POST" class="games-local-form games-crud-create-form">
             @csrf
             <label>
                 Game
@@ -80,28 +76,29 @@
         </form>
     </section>
 
-    <section class="card games-local-manager">
-        <div class="games-local-list-heading" style="flex-wrap:wrap;gap:12px;">
+    <section class="card games-local-manager games-crud-list-panel">
+        <header class="games-crud-list-header">
             <div>
-                <h3>Daftar misi &amp; event lokal</h3>
+                <p class="games-eyebrow">Daftar tersimpan</p>
+                <h2>Misi &amp; event lokal</h2>
                 <p>
                     @if ($selectedGameKey && isset($gameOptions[$selectedGameKey]))
-                        Menampilkan data untuk {{ $gameOptions[$selectedGameKey] }}.
+                        {{ $gameOptions[$selectedGameKey] }}
                     @else
-                        Menampilkan semua game yang tersimpan di akunmu.
+                        Semua game
                     @endif
                 </p>
             </div>
-            <span>{{ $activities->count() }}</span>
-        </div>
+            <span class="games-crud-total" aria-label="{{ $activities->count() }} item">{{ $activities->count() }}</span>
+        </header>
 
-        <nav aria-label="Filter game" style="display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 18px;">
+        <nav class="games-crud-filters" aria-label="Filter daftar berdasarkan game">
             <a
                 href="{{ route('games.activities.index') }}"
-                class="games-source-badge"
-                style="text-decoration:none;{{ !$selectedGameKey ? 'outline:2px solid currentColor;font-weight:700;' : 'opacity:.8;' }}"
+                class="games-crud-filter {{ !$selectedGameKey ? 'is-active' : '' }}"
+                @if (!$selectedGameKey) aria-current="page" @endif
             >
-                Semua ({{ $counts->sum('total') }})
+                Semua <span>{{ $counts->sum('total') }}</span>
             </a>
             @foreach ($allGames as $option)
                 @php
@@ -110,23 +107,24 @@
                 @endphp
                 <a
                     href="{{ route('games.activities.index', ['game' => $option['key']]) }}"
-                    class="games-source-badge"
-                    style="text-decoration:none;{{ $isActive ? 'outline:2px solid '.$option['accent'].';color:'.$option['accent'].';font-weight:700;' : 'opacity:.8;' }}"
+                    class="games-crud-filter {{ $isActive ? 'is-active' : '' }}"
+                    style="--filter-accent: {{ $option['accent'] }}"
+                    @if ($isActive) aria-current="page" @endif
                 >
-                    {{ $option['short_name'] }} ({{ $gameCount }})
+                    {{ $option['short_name'] }} <span>{{ $gameCount }}</span>
                 </a>
             @endforeach
         </nav>
 
         @if ($activities->isNotEmpty())
-            <div class="games-local-items">
+            <div class="games-crud-items">
                 @foreach ($activities as $localItem)
                     @php
                         $dueInput = $localItem->due_at
                             ? \Illuminate\Support\Carbon::parse($localItem->due_at)->format('Y-m-d\TH:i')
                             : '';
                     @endphp
-                    <article class="games-local-item {{ $localItem->is_completed ? 'is-completed' : '' }}" style="flex-wrap:wrap;">
+                    <article class="games-local-item games-crud-item {{ $localItem->is_completed ? 'is-completed' : '' }}">
                         <form action="{{ route('games.activities.toggle', $localItem->id) }}" method="POST" class="games-local-toggle">
                             @csrf
                             @method('PATCH')
@@ -136,31 +134,28 @@
                             </label>
                         </form>
 
-                        <div class="games-local-item-copy" style="min-width:0;flex:1;">
-                            <div class="games-local-item-meta" style="flex-wrap:wrap;gap:6px;">
-                                <span class="games-source-badge">{{ $gameOptions[$localItem->game_key] ?? $localItem->game_key }}</span>
+                        <div class="games-local-item-copy">
+                            <div class="games-local-item-meta">
+                                <span class="games-crud-game-badge">{{ $gameOptions[$localItem->game_key] ?? $localItem->game_key }}</span>
                                 <span class="games-item-type games-item-type-{{ $localItem->type }}">{{ $localItem->type === 'event' ? 'Event' : 'Misi' }}</span>
                                 @if ($localItem->due_at)
                                     <time datetime="{{ $localItem->due_at }}">{{ \Illuminate\Support\Carbon::parse($localItem->due_at)->timezone('Asia/Jakarta')->translatedFormat('d M Y, H:i') }} WIB</time>
                                 @endif
                             </div>
-                            <h4>{{ $localItem->title }}</h4>
+                            <h3>{{ $localItem->title }}</h3>
                             @if ($localItem->description)
                                 <p>{{ $localItem->description }}</p>
                             @endif
-
-                            <details style="margin-top:8px;">
-                                <summary style="cursor:pointer;font-size:.82rem;font-weight:600;opacity:.85;">Edit</summary>
-                                <form action="{{ route('games.activities.update', $localItem->id) }}" method="POST" class="games-local-form" style="margin-top:10px;">
+                            <details class="games-crud-edit">
+                                <summary>Edit</summary>
+                                <form action="{{ route('games.activities.update', $localItem->id) }}" method="POST" class="games-local-form games-crud-edit-form">
                                     @csrf
                                     @method('PUT')
                                     <label>
                                         Game
                                         <select name="game_key" required>
                                             @foreach ($allGames as $option)
-                                                <option value="{{ $option['key'] }}" @selected($localItem->game_key === $option['key'])>
-                                                    {{ $option['name'] }}
-                                                </option>
+                                                <option value="{{ $option['key'] }}" @selected($localItem->game_key === $option['key'])>{{ $option['name'] }}</option>
                                             @endforeach
                                         </select>
                                     </label>
@@ -188,16 +183,22 @@
                             </details>
                         </div>
 
-                        <form action="{{ route('games.activities.destroy', $localItem->id) }}" method="POST" class="games-local-delete" onsubmit="return confirm('Hapus item lokal ini?')">
-                            @csrf
-                            @method('DELETE')
-                            <button type="submit" aria-label="Hapus {{ $localItem->title }}" title="Hapus">&times;</button>
-                        </form>
+                        <div class="games-crud-actions">
+                            <form action="{{ route('games.activities.destroy', $localItem->id) }}" method="POST" onsubmit="return confirm('Hapus item lokal ini?')">
+                                @csrf
+                                @method('DELETE')
+                                <button type="submit" class="games-crud-delete" aria-label="Hapus {{ $localItem->title }}" title="Hapus">Hapus</button>
+                            </form>
+                        </div>
                     </article>
                 @endforeach
             </div>
         @else
-            <p class="games-local-empty">Belum ada misi atau event lokal yang tersimpan. Gunakan form di atas untuk menambahkan data baru.</p>
+            <div class="games-crud-empty">
+                <span class="games-crud-empty-icon" aria-hidden="true">✓</span>
+                <h3>Belum ada misi atau event</h3>
+                <p>Tambahkan target lewat form di atas. Daftar yang kamu buat akan muncul di sini.</p>
+            </div>
         @endif
     </section>
 </div>
