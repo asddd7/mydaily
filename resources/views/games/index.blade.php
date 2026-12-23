@@ -16,6 +16,61 @@
         </div>
     </section>
 
+    <section class="card games-local-manager" id="game-local-form">
+        <div class="games-local-manager-heading">
+            <div>
+                <p class="games-eyebrow">Checklist pribadi</p>
+                <h2>Misi &amp; event lokal</h2>
+                <p>Tambahkan target sendiri lalu ceklis setelah selesai. Daftar ini tersimpan di akunmu.</p>
+            </div>
+            <details class="games-local-add" @if ($errors->any()) open @endif>
+                <summary>+ Tambah misi/event</summary>
+                <form action="{{ route('games.activities.store') }}" method="POST" class="games-local-form">
+                    @csrf
+                    <label>
+                        Game
+                        <select name="game_key" required>
+                            @foreach ($allGames as $option)
+                                <option value="{{ $option['key'] }}" @selected(old('game_key', $selectedGameKey ?? $allGames[0]['key']) === $option['key'])>
+                                    {{ $option['name'] }}
+                                </option>
+                            @endforeach
+                        </select>
+                    </label>
+                    <label>
+                        Jenis
+                        <select name="type" required>
+                            <option value="event" @selected(old('type', 'event') === 'event')>Event</option>
+                            <option value="mission" @selected(old('type') === 'mission')>Misi</option>
+                        </select>
+                    </label>
+                    <label class="games-local-form-wide">
+                        Nama misi/event
+                        <input type="text" name="title" value="{{ old('title') }}" maxlength="255" required placeholder="Contoh: Selesaikan stage event 6 kali">
+                        @error('title') <span class="games-local-error">{{ $message }}</span> @enderror
+                    </label>
+                    <label class="games-local-form-wide">
+                        Catatan <span>(opsional)</span>
+                        <textarea name="description" rows="2" maxlength="2000" placeholder="Catatan atau target tambahan">{{ old('description') }}</textarea>
+                        @error('description') <span class="games-local-error">{{ $message }}</span> @enderror
+                    </label>
+                    <label>
+                        Tenggat <span>(opsional)</span>
+                        <input type="datetime-local" name="due_at" value="{{ old('due_at') }}">
+                        @error('due_at') <span class="games-local-error">{{ $message }}</span> @enderror
+                    </label>
+                    <button type="submit" class="games-local-submit">Simpan ke daftar lokal</button>
+                </form>
+            </details>
+        </div>
+        @if (session('status'))
+            <p class="games-local-feedback" role="status">{{ session('status') }}</p>
+        @endif
+        @if ($errors->has('game_key') || $errors->has('type'))
+            <p class="games-local-error" role="alert">Pilih game dan jenis aktivitas yang valid.</p>
+        @endif
+    </section>
+
     <div class="games-grid">
         @foreach ($games as $game)
                 <article
@@ -73,6 +128,51 @@
                         </section>
                     @endforeach
                 </div>
+
+                <section class="games-local-list" id="local-activities-{{ $game['key'] }}">
+                    <div class="games-local-list-heading">
+                        <div>
+                            <h3>Misi/event lokal</h3>
+                            <p>Checklist pribadi untuk {{ $game['name'] }}</p>
+                        </div>
+                        <span>{{ $game['local_items']->count() }}</span>
+                    </div>
+                    @if ($game['local_items']->isNotEmpty())
+                        <div class="games-local-items">
+                            @foreach ($game['local_items'] as $localItem)
+                                <article class="games-local-item {{ $localItem->is_completed ? 'is-completed' : '' }}">
+                                    <form action="{{ route('games.activities.toggle', $localItem->id) }}" method="POST" class="games-local-toggle">
+                                        @csrf
+                                        @method('PATCH')
+                                        <label class="games-local-check-control" title="{{ $localItem->is_completed ? 'Tandai belum selesai' : 'Tandai selesai' }}">
+                                            <input type="checkbox" @checked($localItem->is_completed) onchange="this.form.requestSubmit()" aria-label="{{ $localItem->is_completed ? 'Tandai belum selesai' : 'Tandai selesai' }}: {{ $localItem->title }}">
+                                            <span aria-hidden="true"></span>
+                                        </label>
+                                    </form>
+                                    <div class="games-local-item-copy">
+                                        <div class="games-local-item-meta">
+                                            <span class="games-item-type games-item-type-{{ $localItem->type }}">{{ $localItem->type === 'event' ? 'Event' : 'Misi' }}</span>
+                                            @if ($localItem->due_at)
+                                                <time datetime="{{ $localItem->due_at }}">{{ \Illuminate\Support\Carbon::parse($localItem->due_at)->timezone('Asia/Jakarta')->translatedFormat('d M Y, H:i') }} WIB</time>
+                                            @endif
+                                        </div>
+                                        <h4>{{ $localItem->title }}</h4>
+                                        @if ($localItem->description)
+                                            <p>{{ $localItem->description }}</p>
+                                        @endif
+                                    </div>
+                                    <form action="{{ route('games.activities.destroy', $localItem->id) }}" method="POST" class="games-local-delete" onsubmit="return confirm('Hapus item lokal ini?')">
+                                        @csrf
+                                        @method('DELETE')
+                                        <button type="submit" aria-label="Hapus {{ $localItem->title }}" title="Hapus">&times;</button>
+                                    </form>
+                                </article>
+                            @endforeach
+                        </div>
+                    @else
+                        <p class="games-local-empty">Belum ada misi atau event lokal untuk game ini. Gunakan tombol “Tambah misi/event” di atas untuk membuatnya.</p>
+                    @endif
+                </section>
             </article>
         @endforeach
     </div>
