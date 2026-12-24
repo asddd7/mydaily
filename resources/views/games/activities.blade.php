@@ -112,7 +112,12 @@
                     @endif
                 </p>
             </div>
-            <span class="games-crud-total" aria-label="{{ $activities->count() }} item">{{ $activities->count() }}</span>
+            <div class="games-crud-header-actions">
+                <button type="button" class="games-blur-toggle" id="activities-blur-toggle" aria-pressed="false" title="Aktifkan atau nonaktifkan blur gambar">
+                    Blur gambar: <span data-blur-state>Off</span>
+                </button>
+                <span class="games-crud-total" aria-label="{{ $activities->count() }} item">{{ $activities->count() }}</span>
+            </div>
         </div>
 
         <nav class="games-crud-filters" aria-label="Filter daftar berdasarkan game">
@@ -167,7 +172,10 @@
                             </div>
                             <h3>{{ $localItem->title }}</h3>
                             @if (!empty($localItem->image_url))
-                                <img class="games-crud-item-image" src="{{ $localItem->image_url }}" alt="Foto {{ $localItem->title }}" loading="lazy" referrerpolicy="no-referrer">
+                                <div class="games-crud-image-wrap" data-image-wrap>
+                                    <img class="games-crud-item-image" src="{{ $localItem->image_url }}" alt="Foto {{ $localItem->title }}" loading="lazy" referrerpolicy="no-referrer">
+                                    <button type="button" class="games-crud-image-reveal" data-image-reveal aria-label="Tampilkan atau blurkan gambar {{ $localItem->title }}">Lihat gambar</button>
+                                </div>
                             @endif
                             @if ($localItem->description)
                                 <p>{{ $localItem->description }}</p>
@@ -819,6 +827,52 @@
     });
 
     void loadNewsForSelectedGame();
+})();
+
+(() => {
+    const page = document.querySelector('.games-activities-page');
+    const toggleBtn = document.getElementById('activities-blur-toggle');
+    if (!page || !toggleBtn) return;
+
+    const BLUR_KEY = 'mydaily_activities_blur_images';
+    const stateLabel = toggleBtn.querySelector('[data-blur-state]');
+
+    const applyBlurState = enabled => {
+        page.classList.toggle('is-images-blurred', enabled);
+        toggleBtn.classList.toggle('is-active', enabled);
+        toggleBtn.setAttribute('aria-pressed', enabled ? 'true' : 'false');
+        if (stateLabel) stateLabel.textContent = enabled ? 'On' : 'Off';
+        if (!enabled) {
+            page.querySelectorAll('[data-image-wrap].is-revealed').forEach(el => {
+                el.classList.remove('is-revealed');
+                const btn = el.querySelector('[data-image-reveal]');
+                if (btn) btn.textContent = 'Lihat gambar';
+            });
+        }
+    };
+
+    let isBlurred = false;
+    try {
+        isBlurred = window.localStorage.getItem(BLUR_KEY) === '1';
+    } catch {}
+    applyBlurState(isBlurred);
+
+    toggleBtn.addEventListener('click', () => {
+        isBlurred = !isBlurred;
+        try {
+            window.localStorage.setItem(BLUR_KEY, isBlurred ? '1' : '0');
+        } catch {}
+        applyBlurState(isBlurred);
+    });
+
+    page.addEventListener('click', event => {
+        if (!isBlurred) return;
+        const wrap = event.target.closest('[data-image-wrap]');
+        if (!wrap) return;
+        const isRevealed = wrap.classList.toggle('is-revealed');
+        const btn = wrap.querySelector('[data-image-reveal]');
+        if (btn) btn.textContent = isRevealed ? 'Blurkan' : 'Lihat gambar';
+    });
 })();
 </script>
 @endpush

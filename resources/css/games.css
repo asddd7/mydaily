@@ -1214,3 +1214,125 @@
         line-height: 1.35;
     }
 }
+
+
+/* Blur image toggle & per-item reveal on /games/activities */
+.content .games-activities-page .games-crud-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+}
+
+.content .games-activities-page .games-blur-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    min-height: 36px;
+    padding: 0 12px;
+    border: 1px solid #cbd5e1;
+    border-radius: 11px;
+    background: #ffffff;
+    color: #334155;
+    font: inherit;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.content .games-activities-page .games-blur-toggle:hover {
+    background: #f8fafc;
+    border-color: #94a3b8;
+}
+
+.content .games-activities-page .games-blur-toggle.is-active {
+    border-color: #2563eb;
+    background: #eff6ff;
+    color: #1d4ed8;
+}
+
+.content .games-activities-page .games-crud-image-wrap {
+    position: relative;
+    width: min(100%, 360px);
+    max-height: 190px;
+    margin-top: 10px;
+    border: 1px solid #dbe3ef;
+    border-radius: 12px;
+    overflow: hidden;
+    background: #f1f5f9;
+}
+
+.content .games-activities-page .games-crud-image-wrap .games-crud-item-image {
+    width: 100%;
+    max-height: 190px;
+    margin-top: 0;
+    border: 0;
+    border-radius: 0;
+    transition: filter 0.2s ease, transform 0.2s ease;
+}
+
+.content .games-activities-page .games-crud-image-reveal {
+    display: none;
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    min-height: 34px;
+    padding: 6px 14px;
+    border: 1px solid rgba(255, 255, 255, 0.7);
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.76);
+    color: #ffffff;
+    font: inherit;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+    cursor: pointer;
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+    white-space: nowrap;
+}
+
+.content .games-activities-page.is-images-blurred .games-crud-image-wrap {
+    cursor: pointer;
+}
+
+.content .games-activities-page.is-images-blurred .games-crud-image-wrap:not(.is-revealed) .games-crud-item-image {
+    filter: blur(18px) brightness(0.92);
+    transform: scale(1.08);
+}
+
+.content .games-activities-page.is-images-blurred .games-crud-image-wrap:not(.is-revealed) .games-crud-image-reveal {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.content .games-activities-page.is-images-blurred .games-crud-image-wrap.is-revealed .games-crud-image-reveal {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    top: auto;
+    left: auto;
+    right: 8px;
+    bottom: 8px;
+    transform: none;
+    min-height: 28px;
+    padding: 4px 10px;
+    font-size: 11px;
+    background: rgba(15, 23, 42, 0.65);
+}
+
+@media (max-width: 520px) {
+    .content .games-activities-page .games-crud-list-header {
+        align-items: flex-start;
+    }
+
+    .content .games-activities-page .games-blur-toggle {
+        min-height: 34px;
+        padding: 0 10px;
+        font-size: 11px;
+    }
+}
