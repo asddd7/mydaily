@@ -1,3 +1,7 @@
+.fab-container-hidden {
+    display: none !important;
+}
+
 .whatsapp-settings-page {
     --whatsapp-green: #16834b;
     --whatsapp-green-dark: #116c3d;
@@ -15,6 +19,7 @@
     margin: 0 auto;
     padding: 8px 0 42px;
     color: var(--whatsapp-text);
+    min-width: 0;
 }
 
 .whatsapp-settings-page *,
@@ -30,9 +35,14 @@
 
 .whatsapp-heading {
     display: flex;
+    min-width: 0;
     align-items: flex-start;
     gap: 16px;
     margin-bottom: 4px;
+}
+
+.whatsapp-heading > div {
+    min-width: 0;
 }
 
 .whatsapp-heading-icon {
@@ -250,6 +260,7 @@
     font-size: 12px;
     line-height: 1.55;
     overflow-wrap: anywhere;
+    word-break: normal;
 }
 
 .whatsapp-commands code,
@@ -276,6 +287,8 @@
     .whatsapp-settings-page {
         grid-template-columns: minmax(0, 1fr);
         gap: 14px;
+        max-width: 620px;
+        margin-inline: auto;
     }
 
     .whatsapp-heading,
@@ -307,8 +320,14 @@
     }
 
     .whatsapp-card {
-        padding: 19px 16px;
+        min-width: 0;
+        padding: 18px 15px;
         border-radius: 15px;
+    }
+
+    .whatsapp-setup-notice {
+        padding: 12px 13px;
+        overflow-wrap: anywhere;
     }
 
     .whatsapp-commands ul {

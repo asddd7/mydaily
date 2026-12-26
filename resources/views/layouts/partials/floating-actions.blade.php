@@ -12,7 +12,7 @@
     };
 @endphp
 
-<div @class(['fab-container', 'fab-container-hidden' => request()->routeIs('admin.telegram-commands.*')])>
+<div @class(['fab-container', 'fab-container-hidden' => request()->routeIs('admin.telegram-commands.*', 'whatsapp.settings')])>
     <button
         class="fab-main{{ $fabContext ? ' fab-main--action' : '' }}"
         id="fabToggle"
