@@ -26,6 +26,7 @@ use App\Http\Controllers\TelegramSyncController;
 use App\Http\Controllers\TelegramWebhookController;
 use App\Http\Controllers\TelegramBotCommandController;
 use App\Http\Controllers\GameController;
+use App\Http\Controllers\WhatsAppSyncController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -51,6 +52,8 @@ Route::post('/settings/whatsapp/link-code', [WhatsAppSettingsController::class, 
     ->name('whatsapp.link-code');
 Route::delete('/settings/whatsapp/link', [WhatsAppSettingsController::class, 'unlink'])
     ->name('whatsapp.unlink');
+Route::get('/settings/whatsapp/sync-context', [WhatsAppSyncController::class, 'context']);
+Route::post('/settings/whatsapp/process-message', [WhatsAppSyncController::class, 'processMessage']);
 Route::post('/webhooks/telegram', [TelegramWebhookController::class, 'receive'])
     ->middleware('throttle:120,1')
     ->name('telegram.webhook.receive');

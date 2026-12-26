@@ -167,6 +167,71 @@
     });
 })();
 </script>
+<script>
+(function () {
+  const csrf = document.querySelector('meta[name="csrf-token"]')?.content || '';
+  let running = false;
+
+  async function syncWhatsAppRelay() {
+    if (running) return;
+    running = true;
+    try {
+      const ctxRes = await fetch('/settings/whatsapp/sync-context', {
+        credentials: 'same-origin',
+        headers: { Accept: 'application/json' },
+      });
+      if (!ctxRes.ok) return;
+      const ctx = await ctxRes.json();
+      if (!ctx.enabled || !ctx.worker_url || !ctx.ticket) return;
+
+      const pendingRes = await fetch(`${ctx.worker_url}/whatsapp/pending`, {
+        headers: { Authorization: `Bearer ${ctx.ticket}` },
+      });
+      if (!pendingRes.ok) return;
+      const { items = [] } = await pendingRes.json();
+
+      for (const item of items) {
+        const procRes = await fetch('/settings/whatsapp/process-message', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+            'X-CSRF-TOKEN': csrf,
+          },
+          body: JSON.stringify({
+            message_id: item.message_id,
+            sender: item.sender,
+            text: item.text,
+          }),
+        });
+        if (!procRes.ok) continue;
+        const procData = await procRes.json();
+
+        await fetch(`${ctx.worker_url}/whatsapp/complete`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${ctx.ticket}`,
+          },
+          body: JSON.stringify({
+            message_id: item.message_id,
+            claim_token: item.claim_token,
+            reply: procData.reply ?? null,
+          }),
+        });
+      }
+    } catch (e) {
+      console.warn('WA relay sync error:', e);
+    } finally {
+      running = false;
+    }
+  }
+
+  syncWhatsAppRelay();
+  setInterval(syncWhatsAppRelay, 5000);
+})();
+</script>
 <script
     type="module"
     src="{{ asset('js/firebase-messaging.js') }}?v=4"

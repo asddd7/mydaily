@@ -1,11 +1,18 @@
 const CLAIM_TTL_MS = 180_000; // 3 menit
 
+const CORS_HEADERS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+  'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+};
+
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
     status,
     headers: {
       'Content-Type': 'application/json',
       'Cache-Control': 'no-store',
+      ...CORS_HEADERS,
     },
   });
 }
@@ -32,16 +39,60 @@ function isBotAuthorized(request, env) {
   return Boolean(expected) && timingSafeEqual(provided, expected);
 }
 
-function isSyncAuthorized(request, env) {
-  const expected = env.SYNC_SECRET;
+function base64UrlToBytes(input) {
+  const padded = input.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(input.length / 4) * 4, '=');
+  const binary = atob(padded);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
+async function verifySyncTicket(token, secret) {
+  if (!token || !secret) return false;
+  const parts = token.split('.');
+  if (parts.length !== 3) return false;
+
+  const [headerB64, payloadB64, sigB64] = parts;
+  const key = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(secret),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['verify']
+  );
+
+  const valid = await crypto.subtle.verify(
+    'HMAC',
+    key,
+    base64UrlToBytes(sigB64),
+    new TextEncoder().encode(`${headerB64}.${payloadB64}`)
+  );
+  if (!valid) return false;
+
+  try {
+    const payload = JSON.parse(new TextDecoder().decode(base64UrlToBytes(payloadB64)));
+    const nowSec = Math.floor(Date.now() / 1000);
+    return payload.aud === 'mydaily-whatsapp-sync' && Number(payload.exp) > nowSec;
+  } catch {
+    return false;
+  }
+}
+
+async function isSyncAuthorized(request, env) {
   const provided = getBearer(request);
-  return Boolean(expected) && timingSafeEqual(provided, expected);
+  if (!provided || !env.SYNC_SECRET) return false;
+  if (timingSafeEqual(provided, env.SYNC_SECRET)) return true;
+  return await verifySyncTicket(provided, env.SYNC_SECRET);
 }
 
 export async function handleWhatsAppRelay(request, env, url) {
   const path = url.pathname;
   const method = request.method;
   const now = Date.now();
+
+  if (method === 'OPTIONS') {
+    return new Response(null, { status: 204, headers: CORS_HEADERS });
+  }
 
   // 1. Dipanggil ayrus saat ada pesan WA masuk
   if (method === 'POST' && path === '/whatsapp/inbound') {
@@ -124,9 +175,9 @@ export async function handleWhatsAppRelay(request, env, url) {
     return json({ success: true });
   }
 
-  // 4. Dipanggil browser/relay MyDaily untuk mengambil pesan masuk yang belum diproses
+  // 4. Dipanggil browser MyDaily (pakai tiket sementara HS256)
   if (method === 'GET' && path === '/whatsapp/pending') {
-    if (!isSyncAuthorized(request, env)) {
+    if (!(await isSyncAuthorized(request, env))) {
       return json({ success: false, message: 'Unauthorized' }, 401);
     }
 
@@ -159,9 +210,9 @@ export async function handleWhatsAppRelay(request, env, url) {
     return json({ success: true, items });
   }
 
-  // 5. Dipanggil browser/relay MyDaily setelah Laravel menghasilkan balasan
+  // 5. Dipanggil browser MyDaily setelah Laravel menghasilkan balasan
   if (method === 'POST' && path === '/whatsapp/complete') {
-    if (!isSyncAuthorized(request, env)) {
+    if (!(await isSyncAuthorized(request, env))) {
       return json({ success: false, message: 'Unauthorized' }, 401);
     }
 
