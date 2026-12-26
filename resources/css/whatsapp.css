@@ -192,6 +192,26 @@
     transform: translateY(-1px);
 }
 
+.whatsapp-button:disabled {
+    background: #94a3b8;
+    cursor: not-allowed;
+    box-shadow: none;
+    transform: none;
+}
+
+.whatsapp-button:disabled:hover {
+    background: #94a3b8;
+    box-shadow: none;
+    transform: none;
+}
+
+.whatsapp-config-hint {
+    margin: 9px 0 0;
+    color: #7a6a4e;
+    font-size: 12px;
+    line-height: 1.5;
+}
+
 .whatsapp-button:focus-visible {
     outline: 3px solid rgb(22 131 75 / 24%);
     outline-offset: 3px;

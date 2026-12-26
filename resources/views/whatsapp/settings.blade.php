@@ -52,12 +52,17 @@
                 </div>
             @endif
 
-            @if ($botConfigured)
-                <form method="post" action="{{ route('whatsapp.link-code') }}">
-                    @csrf
-                    <button class="whatsapp-button" type="submit">Buat kode tautan</button>
-                </form>
-            @endif
+            <form method="post" action="{{ route('whatsapp.link-code') }}">
+                @csrf
+                <button class="whatsapp-button" type="submit" @disabled(!$botConfigured)>
+                    Buat kode tautan
+                </button>
+            </form>
+            @unless ($botConfigured)
+                <p class="whatsapp-config-hint" role="status">
+                    Tombol aktif setelah konfigurasi WhatsApp Cloud API di server dilengkapi dan webhook didaftarkan.
+                </p>
+            @endunless
         @endif
     </article>
 
