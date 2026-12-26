@@ -267,8 +267,19 @@ class WhatsAppCommandService
             return $deleted ? 'To-do berhasil dihapus.' : 'To-do tidak ditemukan.';
         }
 
-        if (preg_match('/^TASK\s+TAMBAH\s+(.+)$/isu', $body, $matches)) {
-            $title = $this->normalizeTitle($matches[1]);
+        if (preg_match('/^TASK\s+TAMBAH\s+(?:(\d{4}-\d{2}-\d{2})\s+)?(.+)$/isu', $body, $matches)) {
+            $deadlineInput = $matches[1] ?? '';
+            $deadline = today()->toDateString();
+
+            if ($deadlineInput !== '') {
+                [$year, $month, $day] = array_map('intval', explode('-', $deadlineInput));
+                if (!checkdate($month, $day, $year)) {
+                    return 'Tanggal deadline tidak valid. Gunakan format YYYY-MM-DD.';
+                }
+                $deadline = $deadlineInput;
+            }
+
+            $title = $this->normalizeTitle($matches[2]);
             if ($title === '' || mb_strlen($title) > 100) {
                 return 'Judul task harus berisi 1-100 karakter.';
             }
@@ -276,14 +287,14 @@ class WhatsAppCommandService
             DB::table('tugas')->insert([
                 'user_id' => $userId,
                 'nama_tugas' => $title,
-                'deadline' => today()->toDateString(),
+                'deadline' => $deadline,
                 'selesai' => false,
                 'recurring_type' => 'none',
                 'kategori' => 'casual',
                 'urutan' => 0,
             ]);
 
-            return 'Task berhasil ditambahkan dengan tenggat hari ini: '.$title;
+            return "Task berhasil ditambahkan (tenggat {$deadline}): {$title}";
         }
 
         if (preg_match('/^TASK\s+UBAH\s+(\d+)\s+(.+)$/isu', $body, $matches)) {
@@ -396,7 +407,7 @@ class WhatsAppCommandService
             'TODO UBAH <id> <judul>',
             'TODO SELESAI <id>',
             'TODO HAPUS <id> KONFIRMASI',
-            'TASK TAMBAH <judul> (tenggat hari ini)',
+            'TASK TAMBAH [YYYY-MM-DD] <judul>',
             'TASK UBAH <id> <judul>',
             'TASK SELESAI <id>',
             'TASK HAPUS <id> KONFIRMASI',
