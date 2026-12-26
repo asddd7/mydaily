@@ -1,3 +1,4 @@
+import { handleWhatsAppRelay, cleanupWhatsAppMessages } from './whatsappRelay.js';
 const encoder = new TextEncoder();
 const appOrigin = 'https://mydaily.infinityfreeapp.com';
 let cachedAccessToken = null;
@@ -1270,6 +1271,10 @@ async function arknightsGameData(env, origin) {
 export default {
     async fetch(request, env) {
         const url = new URL(request.url);
+            if (url.pathname.startsWith('/whatsapp/')) {
+            const waResponse = await handleWhatsAppRelay(request, env, url);
+            if (waResponse) return waResponse;
+            }
         const origin = request.headers.get('origin');
         const origins = allowedOrigins(env);
         const corsOrigin = origin && origins.has(origin) ? origin : appOrigin;
@@ -1337,6 +1342,8 @@ export default {
                     console.log('Daily digest summary', JSON.stringify(dailyDigests));
                     return;
                 }
+
+                await cleanupWhatsAppMessages(env);
 
                 const reminders = await runScheduledReminders(env);
                 console.log('Task reminder summary', JSON.stringify(reminders));

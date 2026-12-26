@@ -1,0 +1,12 @@
+{
+  "name": "mydaily",
+  "compatibility_date": "2026-12-01",
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "mydaily-reminders",
+      "database_id": "047e80a6-0ec2-49e7-9307-432d16f0b846",
+      "migrations_dir": "migrations"
+    }
+  ]
+}
