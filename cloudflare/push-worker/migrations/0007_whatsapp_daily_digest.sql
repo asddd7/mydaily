@@ -1,0 +1,1 @@
+ALTER TABLE daily_digest_snapshots ADD COLUMN whatsapp_jid TEXT;

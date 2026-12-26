@@ -1,4 +1,8 @@
-import { handleWhatsAppRelay, cleanupWhatsAppMessages } from './whatsappRelay.js';
+import {
+  handleWhatsAppRelay,
+  cleanupWhatsAppMessages,
+  queueWhatsAppDailyDigest,
+} from './whatsappRelay.js';
 const encoder = new TextEncoder();
 const appOrigin = 'https://mydaily.infinityfreeapp.com';
 let cachedAccessToken = null;
@@ -447,8 +451,9 @@ async function runDailyDigests(env, now) {
     `).bind(`${clock.year}-${clock.month}-${clock.day}`).run();
 
     const { results: snapshots } = await env.DB.prepare(`
-        SELECT user_id, items_json, telegram_chat_id FROM daily_digest_snapshots
-        WHERE updated_at >= ? OR telegram_chat_id IS NOT NULL
+        SELECT user_id, items_json, telegram_chat_id, whatsapp_jid
+        FROM daily_digest_snapshots
+        WHERE updated_at >= ? OR telegram_chat_id IS NOT NULL OR whatsapp_jid IS NOT NULL
         ORDER BY updated_at DESC
         LIMIT 500
     `).bind(new Date(now.getTime() - 45 * 86_400_000).toISOString()).all();
@@ -491,6 +496,28 @@ async function runDailyDigests(env, now) {
                 telegramFailed++;
             }
         }
+
+        if (snapshot.whatsapp_jid && todaysItems.length > 0) {
+            const taskItems = todaysItems.filter(item => item.type === 'task');
+            const todoItems = todaysItems.filter(item => item.type === 'todo');
+            const waLines = [`Pengingat MyDaily hari ini (${clock.day}-${clock.month}-${clock.year})`];
+            for (const item of [...taskItems, ...todoItems].slice(0, 35)) {
+                const command = item.type === 'todo' ? 'TODO SELESAI' : 'TASK SELESAI';
+                waLines.push(`• ${item.type === 'todo' ? 'To-do' : 'Task'} #${item.id}: ${item.title} — ${command} ${item.id}`);
+            }
+            if (todaysItems.length > 35) waLines.push(`... dan ${todaysItems.length - 35} item lainnya.`);
+            try {
+                await queueWhatsAppDailyDigest(env, {
+                    userId: snapshot.user_id,
+                    jid: snapshot.whatsapp_jid,
+                    localDate: `${clock.year}-${clock.month}-${clock.day}`,
+                    message: waLines.join('\n'),
+                    nowMs: now.getTime(),
+                });
+            } catch (error) {
+                console.error('WhatsApp daily digest queue failed', snapshot.user_id, error?.message || 'unknown');
+            }
+        }        
 
         const { results: devices } = await env.DB.prepare(
             'SELECT token_hash, token FROM push_devices WHERE user_id = ? LIMIT 20',

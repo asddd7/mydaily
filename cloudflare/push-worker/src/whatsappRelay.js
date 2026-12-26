@@ -256,3 +256,16 @@ export async function cleanupWhatsAppMessages(env) {
     .bind(cutoff)
     .run();
 }
+
+export async function queueWhatsAppDailyDigest(env, { userId, jid, localDate, message, nowMs = Date.now() }) {
+  const messageId = `wa-digest-${userId}-${localDate}`;
+  const sender = jid.endsWith('@s.whatsapp.net') ? jid.replace('@s.whatsapp.net', '') : jid;
+
+  await env.DB.prepare(
+    `INSERT OR IGNORE INTO whatsapp_pending_messages
+     (message_id, sender, jid, text, received_at, processed_at, reply_text)
+     VALUES (?1, ?2, ?3, '', ?4, ?4, ?5)`
+  )
+    .bind(messageId, sender, jid, nowMs, String(message).slice(0, 4096))
+    .run();
+}
