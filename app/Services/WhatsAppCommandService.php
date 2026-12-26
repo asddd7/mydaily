@@ -91,8 +91,125 @@ class WhatsAppCommandService
         return "Akun MyDaily berhasil ditautkan.\nKirim BANTUAN untuk melihat perintah.";
     }
 
+    private function moneySummary(int $userId, string $period): string
+    {
+        if (!preg_match('/^(\d{4})-(\d{2})$/', $period, $m) || (int) $m[2] < 1 || (int) $m[2] > 12) {
+            return 'Format periode tidak valid. Gunakan YYYY-MM.';
+        }
+
+        $username = DB::table('users')->where('id', $userId)->value('username');
+        $totals = DB::table('money_plan')
+            ->where('username', $username)
+            ->whereYear('tanggal', (int) $m[1])
+            ->whereMonth('tanggal', (int) $m[2])
+            ->selectRaw("SUM(CASE WHEN type = 'income' THEN amount ELSE 0 END) AS income")
+            ->selectRaw("SUM(CASE WHEN type = 'expense' THEN amount ELSE 0 END) AS expense")
+            ->selectRaw("SUM(CASE WHEN payment_method = 'cash' AND type = 'income' THEN amount WHEN payment_method = 'cash' AND type = 'expense' THEN -amount ELSE 0 END) AS cash")
+            ->selectRaw("SUM(CASE WHEN payment_method = 'online' AND type = 'income' THEN amount WHEN payment_method = 'online' AND type = 'expense' THEN -amount ELSE 0 END) AS online")
+            ->first();
+
+        $income = (float) ($totals->income ?? 0);
+        $expense = (float) ($totals->expense ?? 0);
+
+        return "Ringkasan keuangan {$period}:\n"
+            .'Pemasukan: Rp '.number_format($income, 0, ',', '.')."\n"
+            .'Pengeluaran: Rp '.number_format($expense, 0, ',', '.')."\n"
+            .'Selisih: Rp '.number_format($income - $expense, 0, ',', '.')."\n"
+            .'Saldo cash: Rp '.number_format((float) ($totals->cash ?? 0), 0, ',', '.')."\n"
+            .'Saldo online: Rp '.number_format((float) ($totals->online ?? 0), 0, ',', '.');
+    }
+
+    private function moneyHistory(int $userId, string $period): string
+    {
+        if (!preg_match('/^(\d{4})-(\d{2})$/', $period, $m) || (int) $m[2] < 1 || (int) $m[2] > 12) {
+            return 'Format periode tidak valid. Gunakan YYYY-MM.';
+        }
+
+        $username = DB::table('users')->where('id', $userId)->value('username');
+        $rows = DB::table('money_plan')
+            ->where('username', $username)
+            ->whereYear('tanggal', (int) $m[1])
+            ->whereMonth('tanggal', (int) $m[2])
+            ->orderByDesc('tanggal')
+            ->orderByDesc('id')
+            ->limit(20)
+            ->get(['id', 'tanggal', 'type', 'category', 'amount', 'payment_method']);
+
+        if ($rows->isEmpty()) {
+            return "Belum ada transaksi untuk {$period}.";
+        }
+
+        $lines = ["Riwayat keuangan {$period}:"];
+        foreach ($rows as $row) {
+            $kind = $row->type === 'income' ? 'Masuk' : 'Keluar';
+            $lines[] = "#{$row->id} {$row->tanggal} {$kind} Rp ".number_format((float) $row->amount, 0, ',', '.')." - {$row->category} ({$row->payment_method})";
+        }
+        $lines[] = '';
+        $lines[] = 'Hapus dengan: MONEY HAPUS <id> KONFIRMASI';
+
+        return implode("\n", $lines);
+    }
+
+    private function addMoneyTransaction(int $userId, string $type, string $method, string $amount, string $date, string $details): string
+    {
+        $parts = array_map('trim', explode('|', $details, 2));
+        $category = $this->normalizeTitle($parts[0] ?? '');
+        $description = $this->normalizeTitle($parts[1] ?? '');
+        $value = (float) $amount;
+
+        if ($category === '' || mb_strlen($category) > 100 || $value <= 0 || $value > 9999999999.99) {
+            return 'Kategori wajib diisi (maks 100 karakter) dan nominal harus lebih dari 0.';
+        }
+
+        $username = DB::table('users')->where('id', $userId)->value('username');
+        DB::table('money_plan')->insert([
+            'username' => $username,
+            'type' => $type,
+            'category' => $category,
+            'amount' => number_format($value, 2, '.', ''),
+            'description' => $description !== '' ? mb_substr($description, 0, 1000) : null,
+            'tanggal' => $date,
+            'payment_method' => $method,
+        ]);
+
+        $label = $type === 'income' ? 'Pemasukan' : 'Pengeluaran';
+        return "{$label} dicatat: Rp ".number_format($value, 0, ',', '.')." ({$category}, {$method}, {$date}).";
+    }
+
     private function runCommand(int $userId, string $body, string $linkInstruction = 'TAUTKAN <kode>'): string
     {
+
+        if (preg_match('/^MONEY(?:\s+RINGKASAN)?(?:\s+(\d{4}-\d{2}))?$/iu', $trimmed, $m)) {
+            $period = $m[1] ?? now()->format('Y-m');
+            return $this->moneySummary($userId, $period);
+        }
+
+        if (preg_match('/^MONEY\s+RIWAYAT(?:\s+(\d{4}-\d{2}))?$/iu', $trimmed, $m)) {
+            $period = $m[1] ?? now()->format('Y-m');
+            return $this->moneyHistory($userId, $period);
+        }
+
+        if (preg_match('/^MONEY\s+TAMBAH\s+(income|expense)\s+(cash|online)\s+(\d+(?:\.\d{1,2})?)(?:\s+(\d{4}-\d{2}-\d{2}))?\s+(.+)$/isu', $trimmed, $m)) {
+            $date = $m[4] !== '' ? $m[4] : now()->toDateString();
+            return $this->addMoneyTransaction($userId, strtolower($m[1]), strtolower($m[2]), $m[3], $date, $m[5]);
+        }
+
+        if (preg_match('/^MONEY\s+HAPUS\s+(\d+)\s+KONFIRMASI$/iu', $trimmed, $m)) {
+            $username = DB::table('users')->where('id', $userId)->value('username');
+            $deleted = DB::table('money_plan')
+                ->where('id', (int) $m[1])
+                ->where('username', $username)
+                ->delete();
+
+            return $deleted > 0
+                ? "Transaksi #{$m[1]} berhasil dihapus."
+                : "Transaksi #{$m[1]} tidak ditemukan.";
+        }
+
+        if (preg_match('/^MONEY\s+HAPUS\s+(\d+)$/iu', $trimmed, $m)) {
+            return "Untuk menghapus transaksi #{$m[1]}, ketik:\nMONEY HAPUS {$m[1]} KONFIRMASI";
+        }
+
         if (preg_match('/^(?:BANTUAN|HELP)$/iu', $body)) {
             return $this->helpMessage($linkInstruction);
         }
