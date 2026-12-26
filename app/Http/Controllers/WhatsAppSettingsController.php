@@ -76,6 +76,11 @@ class WhatsAppSettingsController extends Controller
 
     private function botConfigured(): bool
     {
+        $botApiToken = config('services.bot_api.token');
+        if (is_string($botApiToken) && trim($botApiToken) !== '') {
+            return true;
+        }
+
         foreach ([
             config('services.whatsapp.access_token'),
             config('services.whatsapp.phone_number_id'),
