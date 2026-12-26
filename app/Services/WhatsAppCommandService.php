@@ -50,12 +50,12 @@ class WhatsAppCommandService
     private function pairAccount(string $sender, string $body): string
     {
         if (!preg_match('/^(?:LINK|TAUTKAN)\s+(\d{8})$/iu', $body, $matches)) {
-            return "Nomor ini belum terhubung ke MyDaily. Buat kode di Pengaturan > WhatsApp Bot, lalu kirim: TAUTKAN 12345678";
+            return 'Nomor ini belum nyambung ke MyDaily kamu. Bikin kode dulu di Pengaturan > WhatsApp Bot, terus kirim: tautkan 12345678';
         }
 
         $rateLimitKey = 'whatsapp-pair:'.hash('sha256', $sender);
         if (RateLimiter::tooManyAttempts($rateLimitKey, 5)) {
-            return 'Terlalu banyak percobaan. Coba tautkan kembali dalam 15 menit.';
+            return 'Kebanyakan percobaan nih. Coba lagi 15 menit lagi ya.';
         }
 
         RateLimiter::hit($rateLimitKey, 900);
@@ -67,14 +67,14 @@ class WhatsAppCommandService
             ->first();
 
         if (!$account) {
-            return 'Kode tautan tidak valid atau sudah kedaluwarsa. Buat kode baru dari MyDaily.';
+            return 'Kodenya nggak cocok atau udah kedaluwarsa. Coba bikin kode baru dari MyDaily ya.';
         }
 
         $phoneAlreadyLinked = DB::table('whatsapp_accounts')
             ->where('phone_number', $sender)
             ->exists();
         if ($phoneAlreadyLinked) {
-            return 'Nomor WhatsApp ini sudah terhubung ke akun MyDaily lain.';
+            return 'Nomor ini udah kepake di akun MyDaily lain.';
         }
 
         DB::table('whatsapp_accounts')
@@ -88,7 +88,7 @@ class WhatsAppCommandService
             ]);
         RateLimiter::clear($rateLimitKey);
 
-        return "Akun MyDaily berhasil ditautkan.\nKirim BANTUAN untuk melihat perintah.";
+        return "Berhasil nyambung ke MyDaily! Sekarang tinggal chat santai aja, atau ketik bantuan kalau mau lihat daftar perintah.";
     }
 
     private function moneySummary(int $userId, string $period): string
@@ -111,12 +111,12 @@ class WhatsAppCommandService
         $income = (float) ($totals->income ?? 0);
         $expense = (float) ($totals->expense ?? 0);
 
-        return "Ringkasan keuangan {$period}:\n"
-            .'Pemasukan: Rp '.number_format($income, 0, ',', '.')."\n"
-            .'Pengeluaran: Rp '.number_format($expense, 0, ',', '.')."\n"
+        return "Keuangan kamu bulan {$period}:\n"
+            .'Masuk: Rp '.number_format($income, 0, ',', '.')."\n"
+            .'Keluar: Rp '.number_format($expense, 0, ',', '.')."\n"
             .'Selisih: Rp '.number_format($income - $expense, 0, ',', '.')."\n"
-            .'Saldo cash: Rp '.number_format((float) ($totals->cash ?? 0), 0, ',', '.')."\n"
-            .'Saldo online: Rp '.number_format((float) ($totals->online ?? 0), 0, ',', '.');
+            .'Cash: Rp '.number_format((float) ($totals->cash ?? 0), 0, ',', '.')."\n"
+            .'Online: Rp '.number_format((float) ($totals->online ?? 0), 0, ',', '.');
     }
 
     private function moneyHistory(int $userId, string $period): string
@@ -136,16 +136,16 @@ class WhatsAppCommandService
             ->get(['id', 'tanggal', 'type', 'category', 'amount', 'payment_method']);
 
         if ($rows->isEmpty()) {
-            return "Belum ada transaksi untuk {$period}.";
+            return "Belum ada catatan transaksi di bulan {$period}.";
         }
 
-        $lines = ["Riwayat keuangan {$period}:"];
+        $lines = ["Riwayat duit kamu bulan {$period}:"];
         foreach ($rows as $row) {
             $kind = $row->type === 'income' ? 'Masuk' : 'Keluar';
             $lines[] = "#{$row->id} {$row->tanggal} {$kind} Rp ".number_format((float) $row->amount, 0, ',', '.')." - {$row->category} ({$row->payment_method})";
         }
         $lines[] = '';
-        $lines[] = 'Hapus dengan: MONEY HAPUS <id> KONFIRMASI';
+        $lines[] = 'Kalau mau hapus salah satunya, ketik: money hapus <id> konfirmasi';
 
         return implode("\n", $lines);
     }
@@ -172,8 +172,8 @@ class WhatsAppCommandService
             'payment_method' => $method,
         ]);
 
-        $label = $type === 'income' ? 'Pemasukan' : 'Pengeluaran';
-        return "{$label} dicatat: Rp ".number_format($value, 0, ',', '.')." ({$category}, {$method}, {$date}).";
+        $label = $type === 'income' ? 'pemasukan' : 'pengeluaran';
+        return "Oke, {$label} Rp ".number_format($value, 0, ',', '.')." buat {$category} ({$method}, {$date}) udah aku catat.";
     }
 
     private function runCommand(int $userId, string $body, string $linkInstruction = 'TAUTKAN <kode>'): string
@@ -201,12 +201,12 @@ class WhatsAppCommandService
                 ->delete();
 
             return $deleted > 0
-                ? "Transaksi #{$m[1]} berhasil dihapus."
-                : "Transaksi #{$m[1]} tidak ditemukan.";
+                ? "Oke, transaksi #{$m[1]} udah aku hapus."
+                : "Transaksi #{$m[1]} nggak ketemu nih.";
         }
 
         if (preg_match('/^MONEY\s+HAPUS\s+(\d+)$/iu', $body, $m)) {
-            return "Untuk menghapus transaksi #{$m[1]}, ketik:\nMONEY HAPUS {$m[1]} KONFIRMASI";
+            return "Biar nggak salah hapus, konfirmasi dulu ya dengan ketik:\nmoney hapus {$m[1]} konfirmasi";
         }
 
         if (preg_match('/^(?:BANTUAN|HELP)$/iu', $body)) {
@@ -232,7 +232,7 @@ class WhatsAppCommandService
                 'updated_at' => now(),
             ]);
 
-            return 'To-do hari ini berhasil ditambahkan: '.$title;
+            return "Siap, to-do hari ini ditambahin: {$title}";
         }
 
         if (preg_match('/^TODO\s+UBAH\s+(\d+)\s+(.+)$/isu', $body, $matches)) {
@@ -246,7 +246,7 @@ class WhatsAppCommandService
                 ->where('user_id', $userId)
                 ->update(['title' => $title, 'updated_at' => now()]);
 
-            return $updated ? 'To-do berhasil diubah.' : 'To-do tidak ditemukan atau tidak berubah.';
+            return $updated ? 'To-do-nya udah aku ubah.' : 'To-do itu nggak ketemu atau nggak ada yang berubah.';
         }
 
         if (preg_match('/^TODO\s+SELESAI\s+(\d+)$/iu', $body, $matches)) {
@@ -255,7 +255,7 @@ class WhatsAppCommandService
                 ->where('user_id', $userId)
                 ->update(['is_completed' => true, 'updated_at' => now()]);
 
-            return $updated ? 'To-do ditandai selesai.' : 'To-do tidak ditemukan.';
+            return $updated ? 'Mantap, to-do-nya udah aku tandai kelar.' : 'To-do itu nggak ketemu nih.';
         }
 
         if (preg_match('/^TODO\s+HAPUS\s+(\d+)\s+KONFIRMASI$/iu', $body, $matches)) {
@@ -264,7 +264,7 @@ class WhatsAppCommandService
                 ->where('user_id', $userId)
                 ->delete();
 
-            return $deleted ? 'To-do berhasil dihapus.' : 'To-do tidak ditemukan.';
+            return $deleted ? 'Oke, to-do-nya udah dihapus.' : 'To-do itu nggak ketemu nih.';
         }
 
         if (preg_match('/^TASK\s+TAMBAH\s+(?:(\d{4}-\d{2}-\d{2})\s+)?(.+)$/isu', $body, $matches)) {
@@ -294,7 +294,7 @@ class WhatsAppCommandService
                 'urutan' => 0,
             ]);
 
-            return "Task berhasil ditambahkan (tenggat {$deadline}): {$title}";
+            return "Siap, task baru udah masuk (tenggat {$deadline}): {$title}";
         }
 
         if (preg_match('/^TASK\s+UBAH\s+(\d+)\s+(.+)$/isu', $body, $matches)) {
@@ -309,7 +309,7 @@ class WhatsAppCommandService
                 ->whereNull('parent_id')
                 ->update(['nama_tugas' => $title]);
 
-            return $updated ? 'Task berhasil diubah.' : 'Task tidak ditemukan atau tidak berubah.';
+            return $updated ? 'Task-nya udah aku ubah.' : 'Task itu nggak ketemu atau nggak ada yang berubah.';
         }
 
         if (preg_match('/^TASK\s+SELESAI\s+(\d+)$/iu', $body, $matches)) {
@@ -321,12 +321,12 @@ class WhatsAppCommandService
                 ->exists();
 
             if (!$exists) {
-                return 'Task tidak ditemukan.';
+                return 'Task gak ketemu nih.';
             }
 
             $this->taskCompletion->setCompleted($userId, $taskId, true);
 
-            return 'Task ditandai selesai.';
+            return 'Mantap, task-nya udah beres.';
         }
 
         if (preg_match('/^TASK\s+HAPUS\s+(\d+)\s+KONFIRMASI$/iu', $body, $matches)) {
@@ -347,10 +347,10 @@ class WhatsAppCommandService
                 return DB::table('tugas')->where('id', $taskId)->where('user_id', $userId)->delete();
             });
 
-            return $deleted ? 'Task dan subtugasnya berhasil dihapus.' : 'Task tidak ditemukan.';
+            return $deleted ? 'Oke, task sama subtugasnya udah aku hapus.' : 'Task itu nggak ketemu nih.';
         }
 
-        return "Perintah tidak dikenali. Kirim BANTUAN untuk melihat daftar perintah.";
+        return 'Aku belum nangkep perintah itu. Coba ketik bantuan buat lihat apa aja yang bisa dipakai.';
     }
 
     private function listItems(int $userId): string
@@ -373,19 +373,19 @@ class WhatsAppCommandService
         $lines = ['To-do hari ini:'];
         foreach ($todos as $todo) {
             $mark = $todo->is_completed ? '[x]' : '[ ]';
-            $lines[] = "{$mark} TODO #{$todo->id} ".mb_substr($todo->title, 0, 120);
+            $lines[] = "{$mark} #{$todo->id} ".mb_substr($todo->title, 0, 120);
         }
         if ($todos->isEmpty()) {
-            $lines[] = 'Belum ada to-do.';
+            $lines[] = 'Kosong nih, belum ada to-do.';
         }
 
         $lines[] = '';
-        $lines[] = 'Task yang belum selesai:';
+        $lines[] = 'Task yang masih jalan:';
         foreach ($tasks as $task) {
-            $lines[] = "[ ] TASK #{$task->id} ".mb_substr($task->nama_tugas, 0, 120)." ({$task->deadline})";
+            $lines[] = "[ ] #{$task->id} ".mb_substr($task->nama_tugas, 0, 120)." ({$task->deadline})";
         }
         if ($tasks->isEmpty()) {
-            $lines[] = 'Tidak ada task yang belum selesai.';
+            $lines[] = 'Aman, nggak ada task yang numpuk.';
         }
         $lines[] = '';
         $lines[] = 'Kirim BANTUAN untuk perintah.';
@@ -401,8 +401,8 @@ class WhatsAppCommandService
     private function helpMessage(string $linkInstruction = 'tautkan <kode>'): string
     {
         return implode("\n", [
-            'Perintah MyDaily (boleh huruf kecil semua):',
-            '• daftar — lihat to-do hari ini & task aktif',
+            'Ini yang bisa kamu lakuin bareng aku:',
+            '• daftar — cek to-do hari ini & task aktif',
             '• todo tambah <judul>',
             '• todo ubah <id> <judul baru>',
             '• todo selesai <id>',
@@ -416,8 +416,8 @@ class WhatsAppCommandService
             '• money tambah <income|expense> <cash|online> <nominal> <kategori> | <catatan>',
             '• money hapus <id> konfirmasi',
             '',
-            'Atau langsung chat santai aja (misal: "tambahin todo beli roti", "tadi beli kopi 15rb cash", "cek saldo bulan ini").',
-            'Untuk menautkan akun: '.$linkInstruction.'.',
+            'Atau chat biasa aja juga bisa, nggak usah kaku (misal: "tambahin todo beli roti", "tadi jajan kopi 15k cash", "cek saldo bulan ini").',
+            'Buat nyambungin akun: '.$linkInstruction.'.',
         ]);
     }
 }
