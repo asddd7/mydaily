@@ -178,23 +178,22 @@ class WhatsAppCommandService
 
     private function runCommand(int $userId, string $body, string $linkInstruction = 'TAUTKAN <kode>'): string
     {
-
-        if (preg_match('/^MONEY(?:\s+RINGKASAN)?(?:\s+(\d{4}-\d{2}))?$/iu', $trimmed, $m)) {
-            $period = $m[1] ?? now()->format('Y-m');
+        if (preg_match('/^MONEY(?:\s+RINGKASAN)?(?:\s+(\d{4}-\d{2}))?$/iu', $body, $m)) {
+            $period = ($m[1] ?? '') !== '' ? $m[1] : now()->format('Y-m');
             return $this->moneySummary($userId, $period);
         }
 
-        if (preg_match('/^MONEY\s+RIWAYAT(?:\s+(\d{4}-\d{2}))?$/iu', $trimmed, $m)) {
-            $period = $m[1] ?? now()->format('Y-m');
+        if (preg_match('/^MONEY\s+RIWAYAT(?:\s+(\d{4}-\d{2}))?$/iu', $body, $m)) {
+            $period = ($m[1] ?? '') !== '' ? $m[1] : now()->format('Y-m');
             return $this->moneyHistory($userId, $period);
         }
 
-        if (preg_match('/^MONEY\s+TAMBAH\s+(income|expense)\s+(cash|online)\s+(\d+(?:\.\d{1,2})?)(?:\s+(\d{4}-\d{2}-\d{2}))?\s+(.+)$/isu', $trimmed, $m)) {
-            $date = $m[4] !== '' ? $m[4] : now()->toDateString();
+        if (preg_match('/^MONEY\s+TAMBAH\s+(income|expense)\s+(cash|online)\s+(\d+(?:\.\d{1,2})?)(?:\s+(\d{4}-\d{2}-\d{2}))?\s+(.+)$/isu', $body, $m)) {
+            $date = ($m[4] ?? '') !== '' ? $m[4] : now()->toDateString();
             return $this->addMoneyTransaction($userId, strtolower($m[1]), strtolower($m[2]), $m[3], $date, $m[5]);
         }
 
-        if (preg_match('/^MONEY\s+HAPUS\s+(\d+)\s+KONFIRMASI$/iu', $trimmed, $m)) {
+        if (preg_match('/^MONEY\s+HAPUS\s+(\d+)\s+KONFIRMASI$/iu', $body, $m)) {
             $username = DB::table('users')->where('id', $userId)->value('username');
             $deleted = DB::table('money_plan')
                 ->where('id', (int) $m[1])
@@ -206,7 +205,7 @@ class WhatsAppCommandService
                 : "Transaksi #{$m[1]} tidak ditemukan.";
         }
 
-        if (preg_match('/^MONEY\s+HAPUS\s+(\d+)$/iu', $trimmed, $m)) {
+        if (preg_match('/^MONEY\s+HAPUS\s+(\d+)$/iu', $body, $m)) {
             return "Untuk menghapus transaksi #{$m[1]}, ketik:\nMONEY HAPUS {$m[1]} KONFIRMASI";
         }
 
