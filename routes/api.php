@@ -8,6 +8,7 @@ use App\Http\Middleware\VerifyBotToken;
 Route::prefix('bot')->middleware(VerifyBotToken::class)->group(function () {
     Route::get('/ping', [BotController::class, 'ping']);
     Route::get('/cek', [BotController::class, 'cekData']);
+    Route::post('/message', [BotController::class, 'message']);
 });
 
 Route::get('/user', function (Request $request) {

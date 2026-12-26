@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Api;
 
 use Illuminate\Http\JsonResponse;
+use App\Services\WhatsAppCommandService;
+use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\DB;
 use Throwable;
@@ -44,5 +46,25 @@ class BotController extends Controller
                 'timestamp' => now()->toIso8601String(),
             ], 503);
         }
+    }
+
+    public function message(Request $request, WhatsAppCommandService $commands): JsonResponse
+    {
+        $validated = $request->validate([
+            'message_id' => ['required', 'string', 'max:191'],
+            'sender' => ['required', 'string', 'max:100'],
+            'body' => ['required', 'string', 'max:4096'],
+        ]);
+
+        $reply = $commands->handle(
+            $validated['message_id'],
+            $validated['sender'],
+            $validated['body'],
+        );
+
+        return response()->json([
+            'success' => true,
+            'reply' => $reply,
+        ]);
     }
 }
