@@ -398,21 +398,26 @@ class WhatsAppCommandService
         return trim((string) preg_replace('/\s+/u', ' ', $title));
     }
 
-    private function helpMessage(string $linkInstruction = 'TAUTKAN <kode>'): string
+    private function helpMessage(string $linkInstruction = 'tautkan <kode>'): string
     {
         return implode("\n", [
-            'Perintah MyDaily:',
-            'DAFTAR',
-            'TODO TAMBAH <judul>',
-            'TODO UBAH <id> <judul>',
-            'TODO SELESAI <id>',
-            'TODO HAPUS <id> KONFIRMASI',
-            'TASK TAMBAH [YYYY-MM-DD] <judul>',
-            'TASK UBAH <id> <judul>',
-            'TASK SELESAI <id>',
-            'TASK HAPUS <id> KONFIRMASI',
+            'Perintah MyDaily (boleh huruf kecil semua):',
+            '• daftar — lihat to-do hari ini & task aktif',
+            '• todo tambah <judul>',
+            '• todo ubah <id> <judul baru>',
+            '• todo selesai <id>',
+            '• todo hapus <id> konfirmasi',
+            '• task tambah [YYYY-MM-DD] <judul>',
+            '• task ubah <id> <judul baru>',
+            '• task selesai <id>',
+            '• task hapus <id> konfirmasi',
+            '• money ringkasan [YYYY-MM]',
+            '• money riwayat [YYYY-MM]',
+            '• money tambah <income|expense> <cash|online> <nominal> <kategori> | <catatan>',
+            '• money hapus <id> konfirmasi',
             '',
-            'ID item terlihat pada hasil DAFTAR. Untuk menautkan akun: '.$linkInstruction.'.',
+            'Atau langsung chat santai aja (misal: "tambahin todo beli roti", "tadi beli kopi 15rb cash", "cek saldo bulan ini").',
+            'Untuk menautkan akun: '.$linkInstruction.'.',
         ]);
     }
 }
