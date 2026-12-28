@@ -208,6 +208,10 @@ export async function handleWhatsAppCloudWebhook(request, env, url) {
             continue;
           }
 
+            if (change?.value?.statuses?.length) {
+            console.log('META STATUS:', JSON.stringify(change.value.statuses));
+            }
+
           const result = await analyzeWithGemini(env, text);
           if (result.type === 'command' && result.command) {
             await queueInbound(env, { messageId, sender, text: result.command });
