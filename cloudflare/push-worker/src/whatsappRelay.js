@@ -141,6 +141,7 @@ export async function handleWhatsAppRelay(request, env, url) {
        WHERE processed_at IS NOT NULL
          AND reply_text IS NOT NULL
          AND sent_at IS NULL
+         AND jid NOT LIKE 'cloud:%'
        ORDER BY processed_at ASC
        LIMIT 10`
     ).all();
