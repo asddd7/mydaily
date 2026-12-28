@@ -34,6 +34,18 @@ class WhatsAppCommandService
                 $reply = $this->pairAccount($sender, trim($body));
             }
 
+            // Di dalam handle(string $messageId, string $sender, string $body): ?string
+            $account = DB::table('whatsapp_accounts')
+                ->where('phone_number', $sender)
+                ->orWhere('baileys_id', $sender)
+                ->first();
+
+            if ($account) {
+                return $this->runCommand((int) $account->user_id, trim($body));
+            }
+
+            return $this->pairAccount($sender, trim($body));
+
             DB::table('whatsapp_inbound_messages')
                 ->where('message_id', $messageId)
                 ->update(['processed_at' => now()]);
@@ -70,25 +82,35 @@ class WhatsAppCommandService
             return 'Kodenya nggak cocok atau udah kedaluwarsa. Coba bikin kode baru dari MyDaily ya.';
         }
 
-        $phoneAlreadyLinked = DB::table('whatsapp_accounts')
-            ->where('phone_number', $sender)
+        $isBaileys = str_contains($sender, '@'); // contoh: 164853813620846@lid
+        $targetColumn = $isBaileys ? 'baileys_id' : 'phone_number';
+
+        // Cegah nomor/LID yang sama dipakai oleh akun MyDaily lain
+        $usedByOther = DB::table('whatsapp_accounts')
+            ->where('user_id', '!=', $account->user_id)
+            ->where(function ($query) use ($sender) {
+                $query->where('phone_number', $sender)
+                    ->orWhere('baileys_id', $sender);
+            })
             ->exists();
-        if ($phoneAlreadyLinked) {
-            return 'Nomor ini udah kepake di akun MyDaily lain.';
+
+        if ($usedByOther) {
+            return 'Nomor/ID WhatsApp ini sudah terhubung ke akun MyDaily lain.';
         }
 
+        // Simpan hanya ke slot yang sesuai, biarkan slot lainnya tetap utuh
         DB::table('whatsapp_accounts')
             ->where('id', $account->id)
             ->update([
-                'phone_number' => $sender,
+                $targetColumn => $sender,
                 'pairing_code_hash' => null,
                 'pairing_expires_at' => null,
-                'linked_at' => now(),
+                'linked_at' => $account->linked_at ?? now(),
                 'updated_at' => now(),
             ]);
-        RateLimiter::clear($rateLimitKey);
 
-        return "Berhasil nyambung ke MyDaily! Sekarang tinggal chat santai aja, atau ketik bantuan kalau mau lihat daftar perintah.";
+        $label = $isBaileys ? 'Baileys' : 'Meta Cloud API';
+        return "Sip, akun {$label} kamu berhasil ditautkan. Slot lainnya tetap aman.";
     }
 
     private function moneySummary(int $userId, string $period): string
