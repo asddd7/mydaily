@@ -3,6 +3,11 @@ import {
   cleanupWhatsAppMessages,
   queueWhatsAppDailyDigest,
 } from './whatsappRelay.js';
+
+import {
+  handleWhatsAppCloudWebhook,
+  sendWhatsAppCloudText,
+} from './whatsappCloud.js';
 const encoder = new TextEncoder();
 const appOrigin = 'https://mydaily.infinityfreeapp.com';
 let cachedAccessToken = null;
@@ -1302,6 +1307,8 @@ export default {
             const waResponse = await handleWhatsAppRelay(request, env, url);
             if (waResponse) return waResponse;
             }
+        const waCloudRes = await handleWhatsAppCloudWebhook(request, env, url);
+            if (waCloudRes) return waCloudRes;
         const origin = request.headers.get('origin');
         const origins = allowedOrigins(env);
         const corsOrigin = origin && origins.has(origin) ? origin : appOrigin;

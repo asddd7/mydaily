@@ -1,3 +1,5 @@
+import { sendWhatsAppCloudText } from './whatsappCloud.js';
+
 const CLAIM_TTL_MS = 180_000; // 3 menit
 
 const CORS_HEADERS = {
@@ -241,7 +243,19 @@ export async function handleWhatsAppRelay(request, env, url) {
     )
       .bind(now, reply, messageId, claimToken)
       .run();
+    const row = await env.DB.prepare(
+      `SELECT jid FROM whatsapp_pending_messages WHERE message_id = ?1`
+    ).bind(messageId).first();
 
+    if (row?.jid?.startsWith('cloud:') && reply) {
+      const to = row.jid.slice(6);
+      const ok = await sendWhatsAppCloudText(env, to, reply);
+      if (ok) {
+        await env.DB.prepare(
+          `UPDATE whatsapp_pending_messages SET sent_at = ?1, text = '', reply_text = NULL WHERE message_id = ?2`
+        ).bind(now, messageId).run();
+      }
+    }
     return json({ success: true });
   }
 
