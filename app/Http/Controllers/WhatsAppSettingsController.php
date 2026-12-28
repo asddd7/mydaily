@@ -28,9 +28,10 @@ class WhatsAppSettingsController extends Controller
 
         $userId = $request->attributes->get('currentUser')->id;
         $account = DB::table('whatsapp_accounts')->where('user_id', $userId)->first();
-        if ($account?->phone_number) {
+
+        if ($account?->phone_number && $account?->baileys_id) {
             return redirect()->route('whatsapp.settings')
-                ->with('error', 'Putuskan tautan nomor saat ini sebelum membuat kode baru.');
+                ->with('error', 'Kedua slot (Meta Cloud API & Baileys) sudah terhubung. Putuskan tautan dulu jika ingin ganti.');
         }
 
         $code = null;
@@ -54,8 +55,6 @@ class WhatsAppSettingsController extends Controller
             [
                 'pairing_code_hash' => hash('sha256', $code),
                 'pairing_expires_at' => now()->addMinutes(10),
-                'phone_number' => null,
-                'linked_at' => null,
                 'updated_at' => now(),
                 'created_at' => $account?->created_at ?? now(),
             ],
