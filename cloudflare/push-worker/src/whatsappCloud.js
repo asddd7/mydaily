@@ -113,20 +113,24 @@ async function analyzeWithGemini(env, userText) {
   const model = env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(env.GEMINI_API_KEY)}`;
 
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      systemInstruction: {
-        parts: [{ text: `${SYSTEM_PROMPT}\n\nHari ini: ${getTodayWIBInfo()}.` }],
-      },
-      contents: [{ role: 'user', parts: [{ text: userText }] }],
-      generationConfig: {
-        temperature: 0.5,
-        responseMimeType: 'application/json',
-      },
-    }),
-  });
+    let res;
+    for (let attempt = 0; attempt < 2; attempt++) {
+        res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            systemInstruction: {
+            parts: [{ text: `${SYSTEM_PROMPT}\n\nHari ini: ${getTodayWIBInfo()}.` }],
+            },
+            contents: [{ role: 'user', parts: [{ text: userText }] }],
+            generationConfig: {
+            temperature: 0.5,
+            responseMimeType: 'application/json',
+            },
+        }),
+        });
+        if (res.status !== 503 && res.status !== 429) break;
+    }
 
   if (!res.ok) {
     console.error('Gemini API error:', res.status, await res.text());
