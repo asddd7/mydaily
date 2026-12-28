@@ -26,6 +26,7 @@ class WhatsAppCommandService
 
             $account = DB::table('whatsapp_accounts')
                 ->where('phone_number', $sender)
+                ->orWhere('baileys_id', $sender)
                 ->first();
 
             if ($account) {
@@ -33,18 +34,6 @@ class WhatsAppCommandService
             } else {
                 $reply = $this->pairAccount($sender, trim($body));
             }
-
-            // Di dalam handle(string $messageId, string $sender, string $body): ?string
-            $account = DB::table('whatsapp_accounts')
-                ->where('phone_number', $sender)
-                ->orWhere('baileys_id', $sender)
-                ->first();
-
-            if ($account) {
-                return $this->runCommand((int) $account->user_id, trim($body));
-            }
-
-            return $this->pairAccount($sender, trim($body));
 
             DB::table('whatsapp_inbound_messages')
                 ->where('message_id', $messageId)
