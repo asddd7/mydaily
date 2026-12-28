@@ -1307,6 +1307,12 @@ export default {
             const waResponse = await handleWhatsAppRelay(request, env, url);
             if (waResponse) return waResponse;
             }
+            if (url.pathname === '/privacy') {
+            return new Response(
+                `<!doctype html><html lang="id"><head><meta charset="utf-8"><title>Kebijakan Privasi - Ayrus</title></head><body style="font-family:sans-serif;max-width:640px;margin:40px auto;padding:0 16px;line-height:1.6"><h1>Kebijakan Privasi Ayrus (MyDaily Bot)</h1><p>Ayrus adalah bot asisten WhatsApp pribadi yang terhubung dengan aplikasi MyDaily.</p><p>Pesan yang dikirimkan hanya diproses untuk menjalankan perintah to-do, tugas, pencatatan keuangan, dan percakapan pengguna. Data antrean sementara dihapus otomatis secara berkala.</p><p>Kontak: adipatisuryadimyati@gmail.com</p></body></html>`,
+                { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } }
+            );
+            }
         const waCloudRes = await handleWhatsAppCloudWebhook(request, env, url);
             if (waCloudRes) return waCloudRes;
         const origin = request.headers.get('origin');
