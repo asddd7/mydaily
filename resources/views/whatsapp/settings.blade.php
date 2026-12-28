@@ -13,7 +13,7 @@
         <div>
             <p class="whatsapp-eyebrow">Integrasi pesan</p>
             <h1>WhatsApp Bot</h1>
-            <p>Tautkan nomor WhatsApp untuk mengelola task dan to-do melalui chat pribadi.</p>
+            <p>Tautkan akun WhatsApp (Meta Cloud API &amp; Baileys) untuk mengelola task, to-do, dan keuangan melalui chat pribadi.</p>
         </div>
     </div>
 
@@ -24,25 +24,29 @@
         </div>
     @endunless
 
+    @php
+        $metaLinked = filled($account?->phone_number);
+        $baileysLinked = filled($account?->baileys_id);
+        $anyLinked = $metaLinked || $baileysLinked;
+        $bothLinked = $metaLinked && $baileysLinked;
+    @endphp
+
     <article class="whatsapp-card">
-        @if ($account?->phone_number)
+        @if ($anyLinked)
             <div class="whatsapp-connection-status">
                 <span class="whatsapp-status-dot" aria-hidden="true"></span>
                 <div>
-                    <strong>Nomor terhubung</strong>
-                    <p>+{{ $account->phone_number }}</p>
+                    <strong>Status koneksi</strong>
+                    <p>Meta Cloud API: {{ $metaLinked ? '+'.$account->phone_number : 'Belum terhubung' }}</p>
+                    <p>Baileys (Pairing): {{ $baileysLinked ? $account->baileys_id : 'Belum terhubung' }}</p>
                 </div>
             </div>
-            <form method="post" action="{{ route('whatsapp.unlink') }}"
-                onsubmit="return confirm('Putuskan nomor WhatsApp dari akun ini?')">
-                @csrf
-                @method('delete')
-                <button class="whatsapp-button whatsapp-button-danger" type="submit">Putuskan tautan</button>
-            </form>
-        @else
-            <h2>Hubungkan akun</h2>
-            <p>Buat kode sekali pakai, lalu kirim ke nomor resmi bot dengan format <code>TAUTKAN 12345678</code>.
-                Kode berlaku selama 10 menit.</p>
+        @endif
+
+        @unless ($bothLinked)
+            <h2>{{ $anyLinked ? 'Tambahkan koneksi kedua' : 'Hubungkan akun' }}</h2>
+            <p>Buat kode sekali pakai, lalu kirim ke bot WhatsApp ({{ !$metaLinked && !$baileysLinked ? 'Meta Cloud API atau Baileys' : (!$metaLinked ? 'Meta Cloud API' : 'Baileys') }})
+                dengan format <code>tautkan 12345678</code>. Kode berlaku selama 10 menit.</p>
 
             @if (session('link_code'))
                 <div class="whatsapp-link-code" role="status">
@@ -60,25 +64,37 @@
             </form>
             @unless ($botConfigured)
                 <p class="whatsapp-config-hint" role="status">
-                    Tombol aktif setelah konfigurasi WhatsApp Cloud API di server dilengkapi dan webhook didaftarkan.
+                    Tombol aktif setelah konfigurasi WhatsApp di server dilengkapi.
                 </p>
             @endunless
+        @endunless
+
+        @if ($anyLinked)
+            <form method="post" action="{{ route('whatsapp.unlink') }}" style="margin-top: 12px;"
+                onsubmit="return confirm('Putuskan semua tautan WhatsApp (Meta & Baileys) dari akun ini?')">
+                @csrf
+                @method('delete')
+                <button class="whatsapp-button whatsapp-button-danger" type="submit">Putuskan tautan</button>
+            </form>
         @endif
     </article>
 
     <article class="whatsapp-card whatsapp-commands">
         <h2>Perintah yang tersedia</h2>
         <ul>
-            <li><code>DAFTAR</code> — lihat to-do hari ini dan task aktif.</li>
-            <li><code>TODO TAMBAH &lt;judul&gt;</code>, <code>TODO UBAH &lt;id&gt; &lt;judul&gt;</code>, <code>TODO SELESAI &lt;id&gt;</code>.</li>
-            <li><code>TODO HAPUS &lt;id&gt; KONFIRMASI</code>.</li>
-            <li><code>TASK TAMBAH &lt;judul&gt;</code> — tenggat otomatis hari ini.</li>
-            <li><code>TASK UBAH &lt;id&gt; &lt;judul&gt;</code>.</li>
-            <li><code>TASK SELESAI &lt;id&gt;</code>.</li>
-            <li><code>TASK HAPUS &lt;id&gt; KONFIRMASI</code> — juga menghapus subtugas.</li>
-            <li><code>BANTUAN</code> — tampilkan bantuan bot.</li>
+            <li><code>daftar</code> — lihat to-do hari ini dan task aktif.</li>
+            <li><code>todo tambah &lt;judul&gt;</code>, <code>todo ubah &lt;id&gt; &lt;judul&gt;</code>, <code>todo selesai &lt;id&gt;</code>.</li>
+            <li><code>todo hapus &lt;id&gt; konfirmasi</code>.</li>
+            <li><code>task tambah [YYYY-MM-DD] &lt;judul&gt;</code> — tenggat default hari ini.</li>
+            <li><code>task ubah &lt;id&gt; &lt;judul&gt;</code>.</li>
+            <li><code>task selesai &lt;id&gt;</code>.</li>
+            <li><code>task hapus &lt;id&gt; konfirmasi</code> — juga menghapus subtugas.</li>
+            <li><code>money ringkasan [YYYY-MM]</code> &amp; <code>money riwayat [YYYY-MM]</code>.</li>
+            <li><code>money tambah &lt;income|expense&gt; &lt;cash|online&gt; &lt;nominal&gt; &lt;kategori&gt; | &lt;catatan&gt;</code>.</li>
+            <li><code>money hapus &lt;id&gt; konfirmasi</code>.</li>
+            <li><code>bantuan</code> — tampilkan bantuan bot.</li>
         </ul>
-        <p>Penghapusan memerlukan kata <code>KONFIRMASI</code>. Bot hanya menerima pesan teks masuk.</p>
+        <p>Penghapusan memerlukan kata <code>konfirmasi</code>. Bot hanya menerima pesan teks masuk.</p>
     </article>
 </section>
 @endsection
