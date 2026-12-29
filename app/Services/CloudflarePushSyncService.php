@@ -4,6 +4,7 @@ namespace App\Services;
 
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use RuntimeException;
 
 class CloudflarePushSyncService
@@ -61,9 +62,16 @@ class CloudflarePushSyncService
             ->where('user_id', $userId)
             ->get(['token', 'token_hash']);
 
+        $whatsappAccount = DB::table('whatsapp_accounts')
+            ->where('user_id', $userId)
+            ->first(['baileys_id', 'phone_number']);
+        $whatsappJid = $whatsappAccount?->baileys_id
+            ?: ($whatsappAccount?->phone_number ? 'cloud:'.$whatsappAccount->phone_number : null);
+
         return [
             'user_id' => (string) $userId,
             'telegram_chat_id' => DB::table('telegram_accounts')->where('user_id', $userId)->value('chat_id'),
+            'whatsapp_jid' => $whatsappJid,
             'reminders' => $reminders->map(fn ($task): array => [
                 'task_id' => (string) $task->id,
                 'title' => $task->nama_tugas,
@@ -134,5 +142,50 @@ class CloudflarePushSyncService
         }
 
         return $url;
+    }
+    public function syncTask(
+        int|string $taskId,
+        int|string $userId,
+        string $title,
+        string $reminderAtUtcIso,
+        string $repeatType = 'once'
+    ): void {
+        $secret = (string) config('services.cloudflare_push.secret');
+        if (strlen($secret) < 32) {
+            return;
+        }
+
+        try {
+            $url = $this->workerUrl();
+            Http::withToken($secret)
+                ->timeout(8)
+                ->post("{$url}/sync/task", [
+                    'task_id' => (string) $taskId,
+                    'user_id' => (string) $userId,
+                    'title' => $title,
+                    'reminder_at' => $reminderAtUtcIso,
+                    'repeat_type' => $repeatType,
+                    'target_url' => '/tasks/'.rawurlencode((string) $taskId),
+                ]);
+        } catch (\Throwable $e) {
+            report($e);
+        }
+    }
+
+    public function deleteTask(int|string $taskId): void
+    {
+        $secret = (string) config('services.cloudflare_push.secret');
+        if (strlen($secret) < 32) {
+            return;
+        }
+
+        try {
+            $url = $this->workerUrl();
+            Http::withToken($secret)
+                ->timeout(8)
+                ->delete("{$url}/sync/task/{$taskId}");
+        } catch (\Throwable $e) {
+            report($e);
+        }
     }
 }
