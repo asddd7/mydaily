@@ -222,9 +222,6 @@ async function syncDevice(request, env, tokenHash = null, origin = appOrigin) {
 async function syncSnapshot(request, env, corsOrigin = appOrigin) {
     const requestOrigin = request.headers.get('origin');
     if (!allowedOrigins(env).has(requestOrigin)) return json({ error: 'Origin not allowed' }, 403, corsOrigin);
-    const whatsappJid = typeof data.whatsapp_jid === 'string' && data.whatsapp_jid.trim().length > 0
-    ? data.whatsapp_jid.trim().slice(0, 64)
-    : null;
     const data = await request.json();
     if (!data.user_id || !Array.isArray(data.reminders) || !Array.isArray(data.devices)
         || (data.daily_items !== undefined && !Array.isArray(data.daily_items))) {
@@ -236,7 +233,9 @@ async function syncSnapshot(request, env, corsOrigin = appOrigin) {
         && /^-?\d{1,32}$/.test(data.telegram_chat_id)
         ? data.telegram_chat_id
         : null;
-    if (!await verifyBrowserTicket(request, env, userId, telegramChatId)) return json({ error: 'Unauthorized' }, 401, corsOrigin);
+    const whatsappJid = typeof data.whatsapp_jid === 'string' && data.whatsapp_jid.trim().length > 0
+        ? data.whatsapp_jid.trim().slice(0, 64)
+        : null;
 
     const validReminders = data.reminders.filter(reminder =>
         reminder.task_id && reminder.title && reminder.reminder_at && reminder.target_url,
@@ -472,6 +471,8 @@ async function runDailyDigests(env, now) {
     let failed = 0;
     let telegramSent = 0;
     let telegramFailed = 0;
+    let whatsappSent = 0;
+    let whatsappFailed = 0;
     for (const snapshot of snapshots) {
         let items;
         try { items = JSON.parse(snapshot.items_json); } catch { continue; }
@@ -592,13 +593,16 @@ async function runScheduledReminders(env) {
     let failed = 0;
     let telegramSent = 0;
     let telegramFailed = 0;
+    let whatsappSent = 0;
+    let whatsappFailed = 0;
     for (const reminder of reminders) {
         const occurrenceAt = dueOccurrenceAt(reminder, now);
         if (!occurrenceAt) continue;
         const snapshot = await env.DB.prepare(
-            'SELECT telegram_chat_id FROM daily_digest_snapshots WHERE user_id = ? LIMIT 1',
+            'SELECT telegram_chat_id, whatsapp_jid FROM daily_digest_snapshots WHERE user_id = ? LIMIT 1',
         ).bind(reminder.user_id).first();
         const telegramChatId = snapshot?.telegram_chat_id || null;
+        const whatsappJid = snapshot?.whatsapp_jid || null;
         const { results: devices } = await env.DB.prepare(
             'SELECT token_hash, token FROM push_devices WHERE user_id = ? LIMIT 20',
         ).bind(reminder.user_id).all();
@@ -645,27 +649,55 @@ async function runScheduledReminders(env) {
                 telegramDelivered = outcome === 'sent' || outcome === 'skipped';
                 if (outcome === 'sent') telegramSent++;
                 else if (outcome === 'failed') telegramFailed++;
-            } catch (error) {
+            } 
+            catch (error) {
                 console.error('Telegram task reminder failed', reminder.task_id, error?.message || 'unknown');
                 telegramFailed++;
             }
         }
 
-        if (reminder.repeat_type === 'once' && devices.length === 0 && telegramDelivered) {
+            let whatsappDelivered = !whatsappJid;
+            if (whatsappJid) {
+                try {
+                    const waOutcome = await queueWhatsAppTaskReminder(env, {
+                        taskId: reminder.task_id,
+                        occurrenceAt,
+                        jid: whatsappJid,
+                        title: reminder.title,
+                        nowMs: now.getTime(),
+                    });
+                    whatsappDelivered = waOutcome === 'sent' || waOutcome === 'queued' || waOutcome === 'skipped';
+                    if (waOutcome === 'sent' || waOutcome === 'queued') whatsappSent++;
+                    else if (waOutcome === 'failed') whatsappFailed++;
+                } catch (error) {
+                    console.error('WhatsApp task reminder failed', reminder.task_id, error?.message || 'unknown');
+                    whatsappFailed++;
+                }
+            }
+
+        if (reminder.repeat_type === 'once' && devices.length === 0 && telegramDelivered && whatsappDelivered) {
             await env.DB.prepare('UPDATE task_reminders SET completed_at = ? WHERE task_id = ?')
                 .bind(new Date().toISOString(), reminder.task_id).run();
         } else if (reminder.repeat_type === 'once') {
             const { count } = await env.DB.prepare(
                 'SELECT COUNT(*) AS count FROM task_reminder_deliveries WHERE task_id = ? AND reminder_at = ?',
             ).bind(reminder.task_id, occurrenceAt).first();
-            if (Number(count) >= devices.length && telegramDelivered) {
+            if (Number(count) >= devices.length && telegramDelivered && whatsappDelivered) {
                 await env.DB.prepare('UPDATE task_reminders SET completed_at = ? WHERE task_id = ?')
                     .bind(new Date().toISOString(), reminder.task_id).run();
             }
         }
     }
 
-    return { checked: reminders.length, sent, failed, telegram_sent: telegramSent, telegram_failed: telegramFailed };
+        return {
+        checked: reminders.length,
+        sent,
+        failed,
+        telegram_sent: telegramSent,
+        telegram_failed: telegramFailed,
+        whatsapp_sent: whatsappSent,
+        whatsapp_failed: whatsappFailed,
+    };
 }
 
 async function receiveTelegramUpdate(request, env, origin) {
