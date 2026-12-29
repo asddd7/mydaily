@@ -9,7 +9,7 @@ import {
   sendWhatsAppCloudText,
 } from './whatsappCloud.js';
 const encoder = new TextEncoder();
-const appOrigin = 'https://mydaily.infinityfreeapp.com';
+const appOrigin = 'https://mydaily.ethiodeploy.app';
 let cachedAccessToken = null;
 let cachedTokenExpiry = 0;
 

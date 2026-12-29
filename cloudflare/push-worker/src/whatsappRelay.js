@@ -87,6 +87,41 @@ async function isSyncAuthorized(request, env) {
   return await verifySyncTicket(provided, env.SYNC_SECRET);
 }
 
+async function forwardToLaravel(env, { messageId, sender, text }) {
+  const baseUrl = (env.LARAVEL_API_URL || 'https://mydaily.ethiodeploy.app').replace(/\/$/, '');
+  const token = env.WA_BOT_TOKEN;
+  if (!baseUrl || !token) return null;
+
+  try {
+    const res = await fetch(`${baseUrl}/api/bot/message`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        message_id: messageId,
+        sender,
+        body: text,
+      }),
+      signal: AbortSignal.timeout(15_000),
+    });
+
+    if (!res.ok) {
+      console.error('[LARAVEL API ERROR]', res.status, await res.text().catch(() => ''));
+      return null;
+    }
+
+    const data = await res.json().catch(() => null);
+    if (!data?.success) return null;
+    return data.reply ? String(data.reply).slice(0, 4096) : null;
+  } catch (err) {
+    console.error('[LARAVEL API FAIL]', err?.message || err);
+    return null;
+  }
+}
+
 export async function handleWhatsAppRelay(request, env, url) {
   const path = url.pathname;
   const method = request.method;
@@ -126,7 +161,30 @@ export async function handleWhatsAppRelay(request, env, url) {
       .bind(messageId, sender, jid, text, now)
       .run();
 
-    return json({ success: true, queued: true });
+    // Langsung tembak API Laravel di EthioDeploy (tanpa tunggu tab browser terbuka)
+    const reply = await forwardToLaravel(env, { messageId, sender, text });
+    if (reply) {
+      await env.DB.prepare(
+        `UPDATE whatsapp_pending_messages
+         SET processed_at = ?1, reply_text = ?2, claim_token = NULL, claimed_at = NULL
+         WHERE message_id = ?3`
+      )
+        .bind(Date.now(), reply, messageId)
+        .run();
+
+      if (jid.startsWith('cloud:')) {
+        const ok = await sendWhatsAppCloudText(env, jid.slice(6), reply);
+        if (ok) {
+          await env.DB.prepare(
+            `UPDATE whatsapp_pending_messages SET sent_at = ?1, text = '', reply_text = NULL WHERE message_id = ?2`
+          )
+            .bind(Date.now(), messageId)
+            .run();
+        }
+      }
+    }
+
+    return json({ success: true, queued: true, processed: Boolean(reply) });
   }
 
   // 2. Dipanggil ayrus untuk mengambil balasan yang siap dikirim ke WA
