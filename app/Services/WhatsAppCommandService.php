@@ -189,6 +189,40 @@ class WhatsAppCommandService
 
     private function runCommand(int $userId, string $body, string $linkInstruction = 'TAUTKAN <kode>'): string
     {
+
+        if (preg_match('/^KALENDER(?:\s+(\d{4}-\d{2}))?$/iu', $body, $m)) {
+            $period = ($m[1] ?? '') !== '' ? $m[1] : now()->format('Y-m');
+            return $this->calendarList($userId, $period);
+        }
+
+        if (preg_match('/^KALENDER\s+TAMBAH\s+(\d{4}-\d{2}-\d{2})\s+(.+)$/isu', $body, $m)) {
+            return $this->addCalendarMark($userId, $m[1], $m[2]);
+        }
+
+        if (preg_match('/^KALENDER\s+SELESAI\s+(\d+)$/iu', $body, $m)) {
+            $updated = DB::table('calendar_marks')
+                ->where('id', (int) $m[1])
+                ->where('user_id', $userId)
+                ->update(['selesai' => 1]);
+
+            return $updated ? 'Mantap, agenda kalendernya udah ditandai selesai.' : 'Agenda kalender itu nggak ketemu nih.';
+        }
+
+        if (preg_match('/^KALENDER\s+HAPUS\s+(\d+)\s+KONFIRMASI$/iu', $body, $m)) {
+            $deleted = DB::table('calendar_marks')
+                ->where('id', (int) $m[1])
+                ->where('user_id', $userId)
+                ->delete();
+
+            return $deleted > 0
+                ? "Oke, agenda kalender #{$m[1]} udah dihapus."
+                : "Agenda kalender #{$m[1]} nggak ketemu nih.";
+        }
+
+        if (preg_match('/^KALENDER\s+HAPUS\s+(\d+)$/iu', $body, $m)) {
+            return "Biar nggak salah hapus, konfirmasi dulu ya dengan ketik:\nkalender hapus {$m[1]} konfirmasi";
+        }
+
         if (preg_match('/^MONEY(?:\s+RINGKASAN)?(?:\s+(\d{4}-\d{2}))?$/iu', $body, $m)) {
             $period = ($m[1] ?? '') !== '' ? $m[1] : now()->format('Y-m');
             return $this->moneySummary($userId, $period);
@@ -485,6 +519,10 @@ class WhatsAppCommandService
             '• task hapus <id> konfirmasi',
             '• money ringkasan [YYYY-MM]',
             '• money riwayat [YYYY-MM]',
+            '• kalender [YYYY-MM]',
+            '• kalender tambah <YYYY-MM-DD> <judul> | <catatan>',
+            '• kalender selesai <id>',
+            '• kalender hapus <id> konfirmasi',
             '• money tambah <income|expense> <cash|online> <nominal> <kategori> | <catatan>',
             '• money hapus <id> konfirmasi',
             '',
