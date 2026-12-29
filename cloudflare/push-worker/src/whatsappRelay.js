@@ -330,15 +330,60 @@ export async function cleanupWhatsAppMessages(env) {
     .run();
 }
 
-export async function queueWhatsAppDailyDigest(env, { userId, jid, localDate, message, nowMs = Date.now() }) {
-  const messageId = `wa-digest-${userId}-${localDate}`;
+export async function queueWhatsAppMessage(env, { messageId, jid, message, nowMs = Date.now() }) {
+  if (!messageId || !jid || !message) return 'skipped';
+
+  const cleanText = String(message).slice(0, 4096);
   const sender = jid.endsWith('@s.whatsapp.net') ? jid.replace('@s.whatsapp.net', '') : jid;
 
+  // Cek apakah pesan/pengingat ini sudah pernah diantrekan
+  const existing = await env.DB.prepare(
+    `SELECT 1 FROM whatsapp_pending_messages WHERE message_id = ?1 LIMIT 1`
+  ).bind(messageId).first();
+  if (existing) return 'skipped';
+
+  // Jalur Meta Cloud API (kirim langsung)
+  if (jid.startsWith('cloud:')) {
+    const ok = await sendWhatsAppCloudText(env, jid.slice(6), cleanText);
+    if (!ok) return 'failed';
+
+    await env.DB.prepare(
+      `INSERT OR IGNORE INTO whatsapp_pending_messages
+       (message_id, sender, jid, text, received_at, processed_at, sent_at, reply_text)
+       VALUES (?1, ?2, ?3, '', ?4, ?4, ?4, NULL)`
+    )
+      .bind(messageId, sender, jid, nowMs)
+      .run();
+    return 'sent';
+  }
+
+  // Jalur Baileys (ayrus di Wispbyte akan mengambil lewat GET /whatsapp/outbox)
   await env.DB.prepare(
     `INSERT OR IGNORE INTO whatsapp_pending_messages
      (message_id, sender, jid, text, received_at, processed_at, reply_text)
      VALUES (?1, ?2, ?3, '', ?4, ?4, ?5)`
   )
-    .bind(messageId, sender, jid, nowMs, String(message).slice(0, 4096))
+    .bind(messageId, sender, jid, nowMs, cleanText)
     .run();
+
+  return 'queued';
+}
+
+export async function queueWhatsAppDailyDigest(env, { userId, jid, localDate, message, nowMs = Date.now() }) {
+  return queueWhatsAppMessage(env, {
+    messageId: `wa-digest-${userId}-${localDate}`,
+    jid,
+    message,
+    nowMs,
+  });
+}
+
+export async function queueWhatsAppTaskReminder(env, { taskId, occurrenceAt, jid, title, nowMs = Date.now() }) {
+  const safeKey = String(occurrenceAt).replace(/[^a-zA-Z0-9]/g, '');
+  return queueWhatsAppMessage(env, {
+    messageId: `wa-task-${taskId}-${safeKey}`,
+    jid,
+    message: `Pengingat task MyDaily\n${title}\nSelesaikan lewat: task selesai ${taskId}`,
+    nowMs,
+  });
 }
