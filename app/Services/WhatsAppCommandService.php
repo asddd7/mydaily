@@ -364,6 +364,67 @@ class WhatsAppCommandService
         return 'Aku belum nangkep perintah itu. Coba ketik bantuan buat lihat apa aja yang bisa dipakai.';
     }
 
+    private function calendarList(int $userId, string $period): string
+    {
+        if (!preg_match('/^(\d{4})-(\d{2})$/', $period, $m) || (int) $m[2] < 1 || (int) $m[2] > 12) {
+            return 'Format periode tidak valid. Gunakan YYYY-MM.';
+        }
+
+        $rows = DB::table('calendar_marks')
+            ->where('user_id', $userId)
+            ->whereYear('tanggal', (int) $m[1])
+            ->whereMonth('tanggal', (int) $m[2])
+            ->orderBy('tanggal')
+            ->orderBy('id')
+            ->limit(25)
+            ->get(['id', 'tanggal', 'title', 'description', 'selesai']);
+
+        if ($rows->isEmpty()) {
+            return "Belum ada penanda kalender di bulan {$period}.";
+        }
+
+        $lines = ["Agenda kalender bulan {$period}:"];
+        foreach ($rows as $row) {
+            $mark = $row->selesai ? '[x]' : '[ ]';
+            $desc = trim((string) ($row->description ?? ''));
+            $suffix = $desc !== '' ? ' — '.mb_substr($desc, 0, 80) : '';
+            $lines[] = "{$mark} #{$row->id} {$row->tanggal} {$row->title}{$suffix}";
+        }
+        $lines[] = '';
+        $lines[] = 'Tandai kelar: kalender selesai <id> | Hapus: kalender hapus <id> konfirmasi';
+
+        return implode("\n", $lines);
+    }
+
+    private function addCalendarMark(int $userId, string $date, string $details): string
+    {
+        [$year, $month, $day] = array_map('intval', explode('-', $date));
+        if (!checkdate($month, $day, $year)) {
+            return 'Tanggal tidak valid. Gunakan format YYYY-MM-DD.';
+        }
+
+        $parts = array_map('trim', explode('|', $details, 2));
+        $title = $this->normalizeTitle($parts[0] ?? '');
+        $description = $this->normalizeTitle($parts[1] ?? '');
+
+        if ($title === '' || mb_strlen($title) > 255) {
+            return 'Judul agenda wajib diisi (maks 255 karakter).';
+        }
+
+        DB::table('calendar_marks')->insert([
+            'user_id' => $userId,
+            'tanggal' => $date,
+            'title' => $title,
+            'description' => $description !== '' ? $description : null,
+            'selesai' => 0,
+            'category' => 'general',
+            'color' => '#3b82f6',
+            'created_at' => now(),
+        ]);
+
+        return "Siap, agenda kalender udah ditambahin ({$date}): {$title}";
+    }
+
     private function listItems(int $userId): string
     {
         $todos = DB::table('daily_todos')
