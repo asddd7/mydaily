@@ -9,8 +9,10 @@ use Illuminate\Support\Facades\RateLimiter;
 
 class WhatsAppCommandService
 {
-    public function __construct(private readonly TaskCompletionService $taskCompletion)
-    {
+    public function __construct(
+        private readonly TaskCompletionService $taskCompletion,
+        private readonly CloudflarePushSyncService $pushSync
+    ) {
     }
 
     public function handle(string $messageId, string $sender, string $body): ?string
@@ -314,9 +316,11 @@ class WhatsAppCommandService
             return $deleted ? 'Oke, to-do-nya udah dihapus.' : 'To-do itu nggak ketemu nih.';
         }
 
-        if (preg_match('/^TASK\s+TAMBAH\s+(?:(\d{4}-\d{2}-\d{2})\s+)?(.+)$/isu', $body, $matches)) {
+        if (preg_match('/^TASK\s+TAMBAH\s+(?:(\d{4}-\d{2}-\d{2})\s+)?(?:(\d{1,2}[:.]\d{2})\s+)?(?:(once|every_minute|hourly|daily|weekly)\s+)?(.+)$/isu', $body, $matches)) {
             $deadlineInput = $matches[1] ?? '';
-            $deadline = today()->toDateString();
+            $timeInput = $matches[2] ?? '';
+            $repeatInput = strtolower($matches[3] ?? 'once');
+            $deadline = Carbon::now('Asia/Jakarta')->toDateString();
 
             if ($deadlineInput !== '') {
                 [$year, $month, $day] = array_map('intval', explode('-', $deadlineInput));
@@ -326,22 +330,108 @@ class WhatsAppCommandService
                 $deadline = $deadlineInput;
             }
 
-            $title = $this->normalizeTitle($matches[2]);
+            $reminderAtLocal = null;
+            $reminderAtUtcIso = null;
+            if ($timeInput !== '') {
+                $normalizedTime = str_replace('.', ':', $timeInput);
+                [$hour, $minute] = array_map('intval', explode(':', $normalizedTime));
+                if ($hour < 0 || $hour > 23 || $minute < 0 || $minute > 59) {
+                    return 'Jam pengingat tidak valid. Gunakan format HH:MM (contoh 15:45).';
+                }
+                $jakartaReminder = Carbon::createFromFormat(
+                    'Y-m-d H:i',
+                    sprintf('%s %02d:%02d', $deadline, $hour, $minute),
+                    'Asia/Jakarta'
+                );
+                $reminderAtLocal = $jakartaReminder->format('Y-m-d H:i:s');
+                $reminderAtUtcIso = $jakartaReminder->copy()->utc()->toISOString();
+            }
+
+            $title = $this->normalizeTitle($matches[4]);
             if ($title === '' || mb_strlen($title) > 100) {
                 return 'Judul task harus berisi 1-100 karakter.';
             }
 
-            DB::table('tugas')->insert([
+            $taskId = DB::table('tugas')->insertGetId([
                 'user_id' => $userId,
                 'nama_tugas' => $title,
                 'deadline' => $deadline,
+                'reminder_at' => $reminderAtLocal,
+                'reminder_repeat_type' => $repeatInput,
+                'reminder_sent_at' => null,
                 'selesai' => false,
                 'recurring_type' => 'none',
                 'kategori' => 'casual',
                 'urutan' => 0,
             ]);
 
+            if ($reminderAtUtcIso !== null) {
+                $this->pushSync->syncTask($taskId, $userId, $title, $reminderAtUtcIso, $repeatInput);
+                $repeatLabel = $repeatInput === 'once' ? '' : ", ulang: {$repeatInput}";
+                return "Siap, task baru udah masuk (tenggat {$deadline}, notif ".substr($reminderAtLocal, 11, 5)." WIB{$repeatLabel}): {$title}";
+            }
+
             return "Siap, task baru udah masuk (tenggat {$deadline}): {$title}";
+        }
+
+        if (preg_match('/^TASK\s+NOTIF\s+(\d+)\s+(MATI|OFF)$/iu', $body, $matches)) {
+            $taskId = (int) $matches[1];
+            $updated = DB::table('tugas')
+                ->where('id', $taskId)
+                ->where('user_id', $userId)
+                ->whereNull('parent_id')
+                ->update([
+                    'reminder_at' => null,
+                    'reminder_sent_at' => null,
+                ]);
+
+            if (!$updated) {
+                return 'Task itu nggak ketemu nih.';
+            }
+
+            $this->pushSync->deleteTask($taskId);
+            return "Oke, notifikasi task #{$taskId} udah dimatiin.";
+        }
+
+        if (preg_match('/^TASK\s+NOTIF\s+(\d+)\s+(?:(\d{4}-\d{2}-\d{2})\s+)?(\d{1,2}[:.]\d{2})(?:\s+(once|every_minute|hourly|daily|weekly))?$/iu', $body, $matches)) {
+            $taskId = (int) $matches[1];
+            $task = DB::table('tugas')
+                ->where('id', $taskId)
+                ->where('user_id', $userId)
+                ->whereNull('parent_id')
+                ->first(['id', 'nama_tugas', 'deadline']);
+
+            if (!$task) {
+                return 'Task itu nggak ketemu nih.';
+            }
+
+            $date = ($matches[2] ?? '') !== '' ? $matches[2] : ($task->deadline ?: Carbon::now('Asia/Jakarta')->toDateString());
+            $normalizedTime = str_replace('.', ':', $matches[3]);
+            [$hour, $minute] = array_map('intval', explode(':', $normalizedTime));
+            if ($hour < 0 || $hour > 23 || $minute < 0 || $minute > 59) {
+                return 'Jam pengingat tidak valid. Gunakan format HH:MM (contoh 15:45).';
+            }
+
+            $repeatInput = strtolower($matches[4] ?? 'once');
+            $jakartaReminder = Carbon::createFromFormat('Y-m-d H:i', sprintf('%s %02d:%02d', $date, $hour, $minute), 'Asia/Jakarta');
+
+            DB::table('tugas')
+                ->where('id', $taskId)
+                ->update([
+                    'reminder_at' => $jakartaReminder->format('Y-m-d H:i:s'),
+                    'reminder_repeat_type' => $repeatInput,
+                    'reminder_sent_at' => null,
+                ]);
+
+            $this->pushSync->syncTask(
+                $taskId,
+                $userId,
+                $task->nama_tugas,
+                $jakartaReminder->copy()->utc()->toISOString(),
+                $repeatInput
+            );
+
+            return "Siap, notifikasi task #{$taskId} aktif buat {$date} jam ".sprintf('%02d:%02d', $hour, $minute)." WIB.";
         }
 
         if (preg_match('/^TASK\s+UBAH\s+(\d+)\s+(.+)$/isu', $body, $matches)) {
@@ -527,6 +617,8 @@ class WhatsAppCommandService
             '• kalender hapus <id> konfirmasi',
             '• money tambah <income|expense> <cash|online> <nominal> <kategori> | <catatan>',
             '• money hapus <id> konfirmasi',
+            '• task tambah [YYYY-MM-DD] [HH:MM] [once|daily|weekly] <judul>',
+            '• task notif <id> [YYYY-MM-DD] <HH:MM> [once|daily|weekly] / mati',
             '',
             'Atau chat biasa aja juga bisa, nggak usah kaku (misal: "tambahin todo beli roti", "tadi jajan kopi 15k cash", "cek saldo bulan ini").',
             'Buat nyambungin akun: '.$linkInstruction.'.',
