@@ -2,6 +2,7 @@ import {
   handleWhatsAppRelay,
   cleanupWhatsAppMessages,
   queueWhatsAppDailyDigest,
+  queueWhatsAppTaskReminder,
 } from './whatsappRelay.js';
 
 import {
@@ -221,6 +222,9 @@ async function syncDevice(request, env, tokenHash = null, origin = appOrigin) {
 async function syncSnapshot(request, env, corsOrigin = appOrigin) {
     const requestOrigin = request.headers.get('origin');
     if (!allowedOrigins(env).has(requestOrigin)) return json({ error: 'Origin not allowed' }, 403, corsOrigin);
+    const whatsappJid = typeof data.whatsapp_jid === 'string' && data.whatsapp_jid.trim().length > 0
+    ? data.whatsapp_jid.trim().slice(0, 64)
+    : null;
     const data = await request.json();
     if (!data.user_id || !Array.isArray(data.reminders) || !Array.isArray(data.devices)
         || (data.daily_items !== undefined && !Array.isArray(data.daily_items))) {
@@ -329,13 +333,14 @@ async function syncSnapshot(request, env, corsOrigin = appOrigin) {
         target_url: String(item.target_url).startsWith('/') ? String(item.target_url) : '/',
     }));
     upserts.push(env.DB.prepare(`
-        INSERT INTO daily_digest_snapshots (user_id, items_json, telegram_chat_id, updated_at)
-        VALUES (?, ?, ?, ?)
+        INSERT INTO daily_digest_snapshots (user_id, items_json, telegram_chat_id, whatsapp_jid, updated_at)
+        VALUES (?, ?, ?, ?, ?)
         ON CONFLICT(user_id) DO UPDATE SET
             items_json = excluded.items_json,
             telegram_chat_id = excluded.telegram_chat_id,
+            whatsapp_jid = COALESCE(excluded.whatsapp_jid, daily_digest_snapshots.whatsapp_jid),
             updated_at = excluded.updated_at
-    `).bind(userId, JSON.stringify(dailyItems), telegramChatId, new Date().toISOString()));
+    `).bind(userId, JSON.stringify(dailyItems), telegramChatId, whatsappJid, new Date().toISOString()));
 
     for (let offset = 0; offset < upserts.length; offset += 40) {
         await env.DB.batch(upserts.slice(offset, offset + 40));
