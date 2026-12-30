@@ -186,7 +186,7 @@ class GameController extends Controller
                 'daily' => [$rule['daily'], $dailyPeriod, sprintf('Reset setiap hari pukul %02d.00 WIB.', $rule['reset_hour'])],
                 'weekly' => [$rule['weekly'], $weeklyPeriod, sprintf('Reset setiap Senin pukul %02d.00 WIB.', $rule['reset_hour'])],
             ] as $routineKey => [$title, $period, $description]) {
-                DB::table('game_activities')->upsert([[
+                DB::table('game_activities')->insertOrIgnore([
                     'user_id' => $userId,
                     'game_key' => $gameKey,
                     'routine_key' => $routineKey,
@@ -197,7 +197,7 @@ class GameController extends Controller
                     'reset_period' => $period,
                     'created_at' => now(),
                     'updated_at' => now(),
-                ]], ['user_id', 'game_key', 'routine_key'], []);
+                ]);
 
                 DB::table('game_activities')
                     ->where('user_id', $userId)
