@@ -487,6 +487,15 @@ class WhatsAppCommandService
             return $deleted ? 'Oke, task sama subtugasnya udah aku hapus.' : 'Task itu nggak ketemu nih.';
         }
 
+        if (preg_match('/^GAME$/iu', $body)) {
+            return $this->gameStatus($userId);
+        }
+
+        if (preg_match('/^GAME\s+(SELESAI|BATAL)\s+([a-z0-9_-]+)\s+(daily|weekly)$/iu', $body, $m)) {
+            $isDone = strtoupper($m[1]) === 'SELESAI';
+            return $this->setGameRoutineStatus($userId, $m[2], strtolower($m[3]), $isDone);
+        }
+
         return 'Aku belum nangkep perintah itu. Coba ketik bantuan buat lihat apa aja yang bisa dipakai.';
     }
 
@@ -549,6 +558,123 @@ class WhatsAppCommandService
         ]);
 
         return "Siap, agenda kalender udah ditambahin ({$date}): {$title}";
+    }
+
+    private function gameRules(): array
+    {
+        return [
+            'arknights' => ['label' => 'Arknights', 'reset_hour' => 18, 'daily' => 'Misi Harian', 'weekly' => 'Misi Mingguan'],
+            'endfield' => ['label' => 'Endfield', 'reset_hour' => 3, 'daily' => 'Misi Harian', 'weekly' => 'Misi Mingguan'],
+            'starrail' => ['label' => 'Star Rail', 'reset_hour' => 3, 'daily' => 'Misi Harian', 'weekly' => 'Misi Mingguan'],
+            'silver-palace' => ['label' => 'Silver Palace', 'reset_hour' => 3, 'daily' => 'Misi Harian', 'weekly' => 'Misi Mingguan'],
+        ];
+    }
+
+    private function resolveGameKey(string $input): ?string
+    {
+        $key = strtolower(trim($input));
+        $aliases = [
+            'arknights' => 'arknights',
+            'ak' => 'arknights',
+            'endfield' => 'endfield',
+            'ef' => 'endfield',
+            'starrail' => 'starrail',
+            'hsr' => 'starrail',
+            'silver-palace' => 'silver-palace',
+            'silverpalace' => 'silver-palace',
+            'sp' => 'silver-palace',
+        ];
+
+        return $aliases[$key] ?? null;
+    }
+
+    private function syncGameDefaultMissions(int $userId): void
+    {
+        $now = Carbon::now('Asia/Jakarta');
+
+        foreach ($this->gameRules() as $gameKey => $rule) {
+            $dailyBoundary = $now->copy()->startOfDay()->setTime($rule['reset_hour'], 0);
+            $dailyPeriod = $now->lessThan($dailyBoundary)
+                ? $dailyBoundary->copy()->subDay()->format('Ymd')
+                : $dailyBoundary->format('Ymd');
+
+            $weeklyBoundary = $now->copy()->startOfWeek(Carbon::MONDAY)->setTime($rule['reset_hour'], 0);
+            $weeklyPeriod = $now->lessThan($weeklyBoundary)
+                ? $weeklyBoundary->copy()->subWeek()->format('oW')
+                : $weeklyBoundary->format('oW');
+
+            foreach ([
+                'daily' => [$rule['daily'], $dailyPeriod, sprintf('Reset setiap hari pukul %02d.00 WIB.', $rule['reset_hour'])],
+                'weekly' => [$rule['weekly'], $weeklyPeriod, sprintf('Reset setiap Senin pukul %02d.00 WIB.', $rule['reset_hour'])],
+            ] as $routineKey => [$title, $period, $description]) {
+                DB::table('game_activities')->insertOrIgnore([
+                    'user_id' => $userId,
+                    'game_key' => $gameKey,
+                    'routine_key' => $routineKey,
+                    'type' => 'mission',
+                    'title' => $title,
+                    'description' => $description,
+                    'is_completed' => false,
+                    'reset_period' => $period,
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+
+                DB::table('game_activities')
+                    ->where('user_id', $userId)
+                    ->where('game_key', $gameKey)
+                    ->where('routine_key', $routineKey)
+                    ->where('reset_period', '!=', $period)
+                    ->update(['is_completed' => false, 'reset_period' => $period, 'updated_at' => now()]);
+            }
+        }
+    }
+
+    private function gameStatus(int $userId): string
+    {
+        $this->syncGameDefaultMissions($userId);
+
+        $rows = DB::table('game_activities')
+            ->where('user_id', $userId)
+            ->whereNotNull('routine_key')
+            ->get(['game_key', 'routine_key', 'is_completed'])
+            ->groupBy('game_key');
+
+        $lines = ['Progress misi game kamu:'];
+        foreach ($this->gameRules() as $gameKey => $rule) {
+            $items = $rows->get($gameKey, collect())->keyBy('routine_key');
+            $daily = ($items->get('daily')?->is_completed) ? '[x]' : '[ ]';
+            $weekly = ($items->get('weekly')?->is_completed) ? '[x]' : '[ ]';
+            $lines[] = "• {$rule['label']} ({$gameKey}): {$daily} daily  {$weekly} weekly";
+        }
+        $lines[] = '';
+        $lines[] = 'Tandai selesai: game selesai <game> <daily|weekly>';
+
+        return implode("\n", $lines);
+    }
+
+    private function setGameRoutineStatus(int $userId, string $gameInput, string $routineKey, bool $isDone): string
+    {
+        $gameKey = $this->resolveGameKey($gameInput);
+        if ($gameKey === null) {
+            return 'Game tidak dikenal. Pilihan: arknights, endfield, starrail, silver-palace.';
+        }
+
+        $this->syncGameDefaultMissions($userId);
+
+        $updated = DB::table('game_activities')
+            ->where('user_id', $userId)
+            ->where('game_key', $gameKey)
+            ->where('routine_key', $routineKey)
+            ->update(['is_completed' => $isDone, 'updated_at' => now()]);
+
+        if (!$updated) {
+            return "Misi {$routineKey} untuk {$gameKey} belum ketemu.";
+        }
+
+        $label = $this->gameRules()[$gameKey]['label'];
+        $statusText = $isDone ? 'kelar' : 'dibuka lagi';
+        return "Sip, misi {$routineKey} {$label} udah ditandai {$statusText}.";
     }
 
     private function listItems(int $userId): string
@@ -617,6 +743,8 @@ class WhatsAppCommandService
             '• kalender hapus <id> konfirmasi',
             '• money tambah <income|expense> <cash|online> <nominal> <kategori> | <catatan>',
             '• money hapus <id> konfirmasi',
+            '• game — cek misi daily & weekly semua game',
+            '• game selesai|batal <arknights|endfield|starrail|silver-palace> <daily|weekly>',
             '• task tambah [YYYY-MM-DD] [HH:MM] [once|daily|weekly] <judul>',
             '• task notif <id> [YYYY-MM-DD] <HH:MM> [once|daily|weekly] / mati',
             '',
