@@ -595,14 +595,38 @@ async function runScheduledReminders(env) {
     let telegramFailed = 0;
     let whatsappSent = 0;
     let whatsappFailed = 0;
+
     for (const reminder of reminders) {
         const occurrenceAt = dueOccurrenceAt(reminder, now);
         if (!occurrenceAt) continue;
+
         const snapshot = await env.DB.prepare(
             'SELECT telegram_chat_id, whatsapp_jid FROM daily_digest_snapshots WHERE user_id = ? LIMIT 1',
         ).bind(reminder.user_id).first();
         const telegramChatId = snapshot?.telegram_chat_id || null;
         const whatsappJid = snapshot?.whatsapp_jid || null;
+
+        // 1. WhatsApp masuk antrean D1 paling duluan (tidak menunggu OAuth/FCM/Telegram)
+        let whatsappDelivered = !whatsappJid;
+        if (whatsappJid) {
+            try {
+                const waOutcome = await queueWhatsAppTaskReminder(env, {
+                    taskId: reminder.task_id,
+                    occurrenceAt,
+                    jid: whatsappJid,
+                    title: reminder.title,
+                    nowMs: now.getTime(),
+                });
+                whatsappDelivered = waOutcome === 'sent' || waOutcome === 'queued' || waOutcome === 'skipped';
+                if (waOutcome === 'sent' || waOutcome === 'queued') whatsappSent++;
+                else if (waOutcome === 'failed') whatsappFailed++;
+            } catch (error) {
+                console.error('WhatsApp task reminder failed', reminder.task_id, error?.message || 'unknown');
+                whatsappFailed++;
+            }
+        }
+
+        // 2. FCM Web Push
         const { results: devices } = await env.DB.prepare(
             'SELECT token_hash, token FROM push_devices WHERE user_id = ? LIMIT 20',
         ).bind(reminder.user_id).all();
@@ -634,6 +658,7 @@ async function runScheduledReminders(env) {
             }
         }
 
+        // 3. Telegram
         let telegramDelivered = !telegramChatId;
         if (telegramChatId) {
             try {
@@ -649,31 +674,11 @@ async function runScheduledReminders(env) {
                 telegramDelivered = outcome === 'sent' || outcome === 'skipped';
                 if (outcome === 'sent') telegramSent++;
                 else if (outcome === 'failed') telegramFailed++;
-            } 
-            catch (error) {
+            } catch (error) {
                 console.error('Telegram task reminder failed', reminder.task_id, error?.message || 'unknown');
                 telegramFailed++;
             }
         }
-
-            let whatsappDelivered = !whatsappJid;
-            if (whatsappJid) {
-                try {
-                    const waOutcome = await queueWhatsAppTaskReminder(env, {
-                        taskId: reminder.task_id,
-                        occurrenceAt,
-                        jid: whatsappJid,
-                        title: reminder.title,
-                        nowMs: now.getTime(),
-                    });
-                    whatsappDelivered = waOutcome === 'sent' || waOutcome === 'queued' || waOutcome === 'skipped';
-                    if (waOutcome === 'sent' || waOutcome === 'queued') whatsappSent++;
-                    else if (waOutcome === 'failed') whatsappFailed++;
-                } catch (error) {
-                    console.error('WhatsApp task reminder failed', reminder.task_id, error?.message || 'unknown');
-                    whatsappFailed++;
-                }
-            }
 
         if (reminder.repeat_type === 'once' && devices.length === 0 && telegramDelivered && whatsappDelivered) {
             await env.DB.prepare('UPDATE task_reminders SET completed_at = ? WHERE task_id = ?')
@@ -689,7 +694,7 @@ async function runScheduledReminders(env) {
         }
     }
 
-        return {
+    return {
         checked: reminders.length,
         sent,
         failed,
