@@ -122,6 +122,7 @@ class GameController extends Controller
     public function index(Request $request): View
     {
         $userId = $request->attributes->get('currentUser')->id;
+        $this->syncDefaultMissions($userId);
         $workerBaseUrl = rtrim((string) config('services.cloudflare_push.url'), '/');
         $arknightsApiUrl = filter_var($workerBaseUrl, FILTER_VALIDATE_URL)
             && str_starts_with($workerBaseUrl, 'https://')
@@ -157,6 +158,55 @@ class GameController extends Controller
             'selectedGameKey' => $selectedGame['key'] ?? null,
             'arknightsApiUrl' => $arknightsApiUrl,
         ]);
+    }
+
+    private function syncDefaultMissions(int $userId): void
+    {
+        $zone = 'Asia/Jakarta';
+        $now = Carbon::now($zone);
+        $rules = [
+            'arknights' => ['reset_hour' => 18, 'daily' => 'Misi Harian', 'weekly' => 'Misi Mingguan'],
+            'endfield' => ['reset_hour' => 3, 'daily' => 'Misi Harian', 'weekly' => 'Misi Mingguan'],
+            'starrail' => ['reset_hour' => 3, 'daily' => 'Misi Harian', 'weekly' => 'Misi Mingguan'],
+            'silver-palace' => ['reset_hour' => 3, 'daily' => 'Misi Harian', 'weekly' => 'Misi Mingguan'],
+        ];
+
+        foreach ($rules as $gameKey => $rule) {
+            $dailyBoundary = $now->copy()->startOfDay()->setTime($rule['reset_hour'], 0);
+            $dailyPeriod = $now->lessThan($dailyBoundary)
+                ? $dailyBoundary->copy()->subDay()->format('Ymd')
+                : $dailyBoundary->format('Ymd');
+
+            $weeklyBoundary = $now->copy()->startOfWeek(Carbon::MONDAY)->setTime($rule['reset_hour'], 0);
+            $weeklyPeriod = $now->lessThan($weeklyBoundary)
+                ? $weeklyBoundary->copy()->subWeek()->format('oW')
+                : $weeklyBoundary->format('oW');
+
+            foreach ([
+                'daily' => [$rule['daily'], $dailyPeriod, sprintf('Reset setiap hari pukul %02d.00 WIB.', $rule['reset_hour'])],
+                'weekly' => [$rule['weekly'], $weeklyPeriod, sprintf('Reset setiap Senin pukul %02d.00 WIB.', $rule['reset_hour'])],
+            ] as $routineKey => [$title, $period, $description]) {
+                DB::table('game_activities')->upsert([[
+                    'user_id' => $userId,
+                    'game_key' => $gameKey,
+                    'routine_key' => $routineKey,
+                    'type' => 'mission',
+                    'title' => $title,
+                    'description' => $description,
+                    'is_completed' => false,
+                    'reset_period' => $period,
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]], ['user_id', 'game_key', 'routine_key'], []);
+
+                DB::table('game_activities')
+                    ->where('user_id', $userId)
+                    ->where('game_key', $gameKey)
+                    ->where('routine_key', $routineKey)
+                    ->where('reset_period', '!=', $period)
+                    ->update(['is_completed' => false, 'reset_period' => $period, 'updated_at' => now()]);
+            }
+        }
     }
 
     public function activities(Request $request): View
