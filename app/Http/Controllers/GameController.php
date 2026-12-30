@@ -98,7 +98,8 @@ class GameController extends Controller
                 'short_name' => 'SP',
                 'accent' => '#0891b2',
                 'description' => 'Event dan misi Silver Palace.',
-                'activity_api_url' => route('games.silver-palace-activities'),
+                // Relative path avoids stale APP_URL domains after moving hosts.
+                'activity_api_url' => route('games.silver-palace-activities', [], false),
                 'covers_api_url' => 'https://silverpalace.fandom.com/api.php',
                 'items' => [
                     [

@@ -1302,11 +1302,12 @@
                 mode: 'cors',
                 credentials: 'same-origin',
                 cache: 'default',
+                signal: AbortSignal.timeout(15000),
                 headers: { Accept: 'application/json' },
             });
             const contentType = response.headers.get('content-type') || '';
             if (!contentType.toLowerCase().includes('application/json')) {
-                throw new Error(`Server mengirim halaman HTML (HTTP ${response.status}); route proxy Silver Palace belum aktif.`);
+                throw new Error(`Server tidak mengirim JSON (HTTP ${response.status}). Periksa URL API dan konfigurasi proxy.`);
             }
             const data = await response.json();
             if (!response.ok) throw new Error(data.message || `API aktivitas gagal (${response.status}).`);
@@ -1379,11 +1380,14 @@
                 (statusMessage || status).textContent = `Aktivitas ${card.dataset.gameName || 'game'} diperbarui dari API komunitas.`;
             }
         } catch (error) {
-            console.error('Community game activity API failed:', error);
+            console.error(`Community game activity API failed (${card.dataset.gameCard}):`, error);
             if (sourceBadge) sourceBadge.textContent = 'Data contoh';
             if (status) {
                 status.dataset.state = 'error';
-                (statusMessage || status).textContent = `${error.message || 'API tidak dapat diakses.'} Data contoh ditampilkan.`;
+                const reason = error.name === 'TimeoutError'
+                    ? 'API terlalu lama merespons.'
+                    : (error.message || 'API tidak dapat diakses.');
+                (statusMessage || status).textContent = `${reason} Data contoh ditampilkan.`;
             }
         }
     };
