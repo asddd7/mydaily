@@ -508,10 +508,8 @@ class WhatsAppCommandService
     {
         $this->syncGameDefaultMissions($userId);
 
-        $gameKeys = array_keys($this->gameRules());
         $updated = DB::table('game_activities')
             ->where('user_id', $userId)
-            ->whereIn('game_key', $gameKeys)
             ->where('routine_key', $routineKey)
             ->update(['is_completed' => $isDone, 'updated_at' => now()]);
 
