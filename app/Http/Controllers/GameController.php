@@ -199,6 +199,8 @@ class GameController extends Controller
                     'updated_at' => now(),
                 ]);
 
+                app(\App\Services\CloudflarePushSyncService::class)->syncGameRoutines($userId);
+
                 DB::table('game_activities')
                     ->where('user_id', $userId)
                     ->where('game_key', $gameKey)

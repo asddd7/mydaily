@@ -143,6 +143,40 @@ class CloudflarePushSyncService
 
         return $url;
     }
+
+    public function syncGameRoutines(int|string $userId): void
+    {
+        $secret = (string) config('services.cloudflare_push.secret');
+        if (strlen($secret) < 32) {
+            return;
+        }
+
+        $routines = DB::table('game_activities')
+            ->where('user_id', $userId)
+            ->whereNotNull('routine_key')
+            ->get(['game_key', 'routine_key', 'reset_period', 'is_completed'])
+            ->map(fn ($row): array => [
+                'game_key' => (string) $row->game_key,
+                'routine_key' => (string) $row->routine_key,
+                'reset_period' => (string) ($row->reset_period ?? ''),
+                'is_completed' => (bool) $row->is_completed,
+            ])
+            ->values()
+            ->all();
+
+        try {
+            $url = $this->workerUrl();
+            Http::withToken($secret)
+                ->timeout(8)
+                ->post("{$url}/sync/game-routines", [
+                    'user_id' => (string) $userId,
+                    'routines' => $routines,
+                ]);
+        } catch (\Throwable $e) {
+            report($e);
+        }
+    }
+
     public function syncTask(
         int|string $taskId,
         int|string $userId,

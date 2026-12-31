@@ -1334,6 +1334,36 @@ async function fetchArknightsPayload(env) {
     }
 }
 
+async function syncGameRoutines(request, env, origin = appOrigin) {
+    if (!await authorize(request, env)) return json({ error: 'Unauthorized' }, 401, origin);
+
+    const data = await request.json();
+    if (!data.user_id || !Array.isArray(data.routines)) {
+        return json({ error: 'Invalid game routines payload' }, 422, origin);
+    }
+
+    const userId = String(data.user_id);
+    const routines = data.routines.filter(r =>
+        r && typeof r.game_key === 'string'
+        && ['daily', 'weekly'].includes(r.routine_key)
+    ).map(r => ({
+        game_key: r.game_key,
+        routine_key: r.routine_key,
+        reset_period: String(r.reset_period || ''),
+        is_completed: Boolean(r.is_completed),
+    }));
+
+    await env.DB.prepare(`
+        INSERT INTO daily_digest_snapshots (user_id, items_json, game_routines_json, updated_at)
+        VALUES (?, '[]', ?, ?)
+        ON CONFLICT(user_id) DO UPDATE SET
+            game_routines_json = excluded.game_routines_json,
+            updated_at = excluded.updated_at
+    `).bind(userId, JSON.stringify(routines), new Date().toISOString()).run();
+
+    return json({ synced: true, count: routines.length }, 200, origin);
+}
+
 async function arknightsGameData(env, origin) {
     try {
         return json(await fetchArknightsPayload(env), 200, origin);
@@ -1342,11 +1372,126 @@ async function arknightsGameData(env, origin) {
     }
 }
 
+const GAME_REMINDER_RULES = {
+    arknights: { label: 'Arknights', resetHour: 18 },
+    endfield: { label: 'Endfield', resetHour: 3 },
+    starrail: { label: 'Star Rail', resetHour: 3 },
+    'silver-palace': { label: 'Silver Palace', resetHour: 3 },
+};
+
+function jakartaWeekday(date) {
+    return new Intl.DateTimeFormat('en-US', {
+        timeZone: 'Asia/Jakarta',
+        weekday: 'short',
+    }).format(date); // 'Mon', 'Tue', dst.
+}
+
+function gamePeriodKey(now, resetHour, isWeekly) {
+    // Hitung periode WIB yang sedang berjalan tepat saat H-1 jam sebelum reset
+    const wib = new Date(now.getTime() + 7 * 3_600_000);
+    const utcHour = wib.getUTCHours();
+    if (utcHour < resetHour) {
+        wib.setUTCDate(wib.getUTCDate() - 1);
+    }
+    const y = wib.getUTCFullYear();
+    const m = String(wib.getUTCMonth() + 1).padStart(2, '0');
+    const d = String(wib.getUTCDate()).padStart(2, '0');
+    if (!isWeekly) return `${y}${m}${d}`;
+
+    // ISO week sederhana (selaras dengan Carbon::format('oW'))
+    const temp = new Date(Date.UTC(wib.getUTCFullYear(), wib.getUTCMonth(), wib.getUTCDate()));
+    const dayNum = temp.getUTCDay() || 7;
+    temp.setUTCDate(temp.getUTCDate() + 4 - dayNum);
+    const yearStart = new Date(Date.UTC(temp.getUTCFullYear(), 0, 1));
+    const weekNo = Math.ceil((((temp - yearStart) / 86_400_000) + 1) / 7);
+    return `${temp.getUTCFullYear()}${String(weekNo).padStart(2, '0')}`;
+}
+
+async function runGameRoutineReminders(env, now = new Date()) {
+    const clock = jakartaClock(now);
+    const currentHour = Number(clock.hour);
+    const isMonday = jakartaWeekday(now) === 'Mon';
+
+    const targetGames = Object.entries(GAME_REMINDER_RULES)
+        .filter(([, rule]) => currentHour === rule.resetHour - 1);
+
+    if (targetGames.length === 0) return { checked: 0, queued: 0 };
+
+    const { results: snapshots } = await env.DB.prepare(`
+        SELECT user_id, telegram_chat_id, whatsapp_jid, game_routines_json
+        FROM daily_digest_snapshots
+        WHERE (whatsapp_jid IS NOT NULL OR telegram_chat_id IS NOT NULL)
+    `).all();
+
+    let queued = 0;
+    for (const snapshot of snapshots || []) {
+        let routines = [];
+        try { routines = JSON.parse(snapshot.game_routines_json || '[]'); } catch { routines = []; }
+        if (!Array.isArray(routines)) routines = [];
+
+        const pendingLines = [];
+        const keys = [];
+
+        for (const [gameKey, rule] of targetGames) {
+            const dailyPeriod = gamePeriodKey(now, rule.resetHour, false);
+            const dailyRow = routines.find(r => r.game_key === gameKey && r.routine_key === 'daily');
+            const dailyDone = Boolean(dailyRow && dailyRow.reset_period === dailyPeriod && dailyRow.is_completed);
+            if (!dailyDone) {
+                pendingLines.push(`• ${rule.label} — Daily (reset ${String(rule.resetHour).padStart(2, '0')}.00 WIB)\n  game selesai ${gameKey} daily`);
+                keys.push(`${gameKey}:daily:${dailyPeriod}`);
+            }
+
+            if (isMonday) {
+                const weeklyPeriod = gamePeriodKey(now, rule.resetHour, true);
+                const weeklyRow = routines.find(r => r.game_key === gameKey && r.routine_key === 'weekly');
+                const weeklyDone = Boolean(weeklyRow && weeklyRow.reset_period === weeklyPeriod && weeklyRow.is_completed);
+                if (!weeklyDone) {
+                    pendingLines.push(`• ${rule.label} — Weekly (reset ${String(rule.resetHour).padStart(2, '0')}.00 WIB)\n  game selesai ${gameKey} weekly`);
+                    keys.push(`${gameKey}:weekly:${weeklyPeriod}`);
+                }
+            }
+        }
+
+        if (pendingLines.length === 0) continue;
+
+        const message = `⏰ Sisa 1 jam sebelum reset game!\n${pendingLines.join('\n')}`;
+        const deliveryKey = `${clock.year}${clock.month}${clock.day}-${currentHour}`;
+
+        if (snapshot.whatsapp_jid) {
+            const messageId = `game:${snapshot.user_id}:${deliveryKey}`;
+            const nowMs = now.getTime();
+            const res = await env.DB.prepare(`
+                INSERT OR IGNORE INTO whatsapp_pending_messages
+                (message_id, sender, jid, text, received_at, processed_at, reply_text)
+                VALUES (?1, ?2, ?3, '', ?4, ?4, ?5)
+            `).bind(messageId, String(snapshot.user_id), snapshot.whatsapp_jid, nowMs, message).run();
+            if (res.meta?.changes > 0) queued++;
+        }
+
+        if (snapshot.telegram_chat_id) {
+            await sendTelegramOnce(
+                env,
+                snapshot.user_id,
+                'game_reminder',
+                `hour-${currentHour}`,
+                deliveryKey,
+                snapshot.telegram_chat_id,
+                message,
+            );
+        }
+    }
+
+    return { checked: (snapshots || []).length, queued };
+}
+
 export default {
     async fetch(request, env) {
         const url = new URL(request.url);
             if (url.pathname.startsWith('/whatsapp/')) {
             const waResponse = await handleWhatsAppRelay(request, env, url);
+            if (url.pathname === '/sync/game-routines' && request.method === 'POST') {
+                return syncGameRoutines(request, env, corsOrigin);
+            }
             if (waResponse) return waResponse;
             }
             if (url.pathname === '/privacy') {
@@ -1408,12 +1553,17 @@ export default {
         if (url.pathname === '/sync/snapshot' && request.method === 'POST') {
             return syncSnapshot(request, env, corsOrigin);
         }
+        if (url.pathname === '/sync/game-routines' && request.method === 'POST') {
+            return syncGameRoutines(request, env, corsOrigin);
+        }
         const deviceDelete = url.pathname.match(/^\/sync\/device\/([a-f0-9]{64})$/);
         if (deviceDelete && request.method === 'DELETE') {
             return syncDevice(request, env, deviceDelete[1], corsOrigin);
         }
         return json({ error: 'Not found' }, 404, corsOrigin);
     },
+
+
 
     async scheduled(event, env, ctx) {
         ctx.waitUntil((async () => {
@@ -1429,6 +1579,10 @@ export default {
 
                 const reminders = await runScheduledReminders(env);
                 console.log('Task reminder summary', JSON.stringify(reminders));
+
+                const gameReminders = await runGameRoutineReminders(env, new Date());
+                console.log('Game reminder summary', JSON.stringify(gameReminders));
+                
             } catch (error) {
                 console.error('Scheduled push run failed', error?.message || 'unknown');
                 throw error;

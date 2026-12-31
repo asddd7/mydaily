@@ -668,6 +668,9 @@ class WhatsAppCommandService
             ->where('routine_key', $routineKey)
             ->update(['is_completed' => $isDone, 'updated_at' => now()]);
 
+        $this->pushSync->syncGameRoutines($userId);
+
+        
         if (!$updated) {
             return "Misi {$routineKey} untuk {$gameKey} belum ketemu.";
         }
