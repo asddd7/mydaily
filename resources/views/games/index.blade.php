@@ -1329,8 +1329,8 @@
                         ? localizeSilverPalaceActivity(activity)
                         : null;
                     const title = localized?.title || activity.name || activity.title;
-                    const startsAt = normalizeApiDate(activity.startTime || activity.start_time || activity.starts_at);
-                    const endsAt = normalizeApiDate(activity.endTime || activity.end_time || activity.ends_at);
+                    const startsAt = normalizeApiDate(activity.startTime || activity.start_time || activity.starts_at || activity.startedAt || activity.openedAt || activity.started_at);
+                    const endsAt = normalizeApiDate(activity.endTime || activity.end_time || activity.ends_at || activity.endedAt || activity.closedAt || activity.ended_at);
                     if (!title) return null;
                     const kindValue = activity.kind || activity.type || activity.category || '';
                     const kind = typeof kindValue === 'string' ? kindValue.trim() : '';
@@ -1340,7 +1340,7 @@
                             ? activity.content.trim()
                             : '');
                     const description = [kind, descriptionValue].filter(Boolean).join(' · ');
-                    const rawImage = activity.image || activity.cover || activity.banner || activity.image_url || activity.imageUrl || null;
+                    const rawImage = activity.image || activity.cover || activity.banner || activity.image_url || activity.imageUrl || activity.bannerUrl || activity.bannerImage || null;
                     const image = typeof rawImage === 'string' && rawImage.startsWith('https://') ? rawImage : null;
                     return {
                         type: /mission|daily task/i.test(kind) ? 'mission' : 'event',
