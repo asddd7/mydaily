@@ -491,12 +491,34 @@ class WhatsAppCommandService
             return $this->gameStatus($userId);
         }
 
+        if (preg_match('/^GAME\s+(SELESAI|BATAL)\s+SEMUA\s+(daily|weekly)$/iu', $body, $m)) {
+            $isDone = strtoupper($m[1]) === 'SELESAI';
+            return $this->setAllGameRoutinesStatus($userId, strtolower($m[2]), $isDone);
+        }
+
         if (preg_match('/^GAME\s+(SELESAI|BATAL)\s+([a-z0-9_-]+)\s+(daily|weekly)$/iu', $body, $m)) {
             $isDone = strtoupper($m[1]) === 'SELESAI';
             return $this->setGameRoutineStatus($userId, $m[2], strtolower($m[3]), $isDone);
         }
 
         return 'Aku belum nangkep perintah itu. Coba ketik bantuan buat lihat apa aja yang bisa dipakai.';
+    }
+
+    private function setAllGameRoutinesStatus(int $userId, string $routineKey, bool $isDone): string
+    {
+        $this->syncGameDefaultMissions($userId);
+
+        $gameKeys = array_keys($this->gameRules());
+        $updated = DB::table('game_activities')
+            ->where('user_id', $userId)
+            ->whereIn('game_key', $gameKeys)
+            ->where('routine_key', $routineKey)
+            ->update(['is_completed' => $isDone, 'updated_at' => now()]);
+
+        $this->pushSync->syncGameRoutines($userId);
+
+        $statusText = $isDone ? 'kelar' : 'dibuka lagi';
+        return "Mantap, semua misi {$routineKey} ({$updated} game) udah ditandai {$statusText}.";
     }
 
     private function calendarList(int $userId, string $period): string
@@ -748,6 +770,8 @@ class WhatsAppCommandService
             '• money hapus <id> konfirmasi',
             '• game — cek misi daily & weekly semua game',
             '• game selesai|batal <arknights|endfield|starrail|silver-palace> <daily|weekly>',
+            '• game selesai semua daily',
+            '• game selesai semua weekly',
             '• task tambah [YYYY-MM-DD] [HH:MM] [once|daily|weekly] <judul>',
             '• task notif <id> [YYYY-MM-DD] <HH:MM> [once|daily|weekly] / mati',
             '',
