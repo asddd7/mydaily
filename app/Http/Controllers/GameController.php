@@ -186,6 +186,7 @@ class GameController extends Controller
             'endfield' => ['reset_hour' => 3, 'daily' => 'Misi Harian', 'weekly' => 'Misi Mingguan'],
             'starrail' => ['reset_hour' => 3, 'daily' => 'Misi Harian', 'weekly' => 'Misi Mingguan'],
             'silver-palace' => ['reset_hour' => 3, 'daily' => 'Misi Harian', 'weekly' => 'Misi Mingguan'],
+            'fgo-na' => ['reset_hour' => 11, 'daily' => 'Misi Harian', 'weekly' => 'Misi Mingguan'],
         ];
 
         foreach ($rules as $gameKey => $rule) {
