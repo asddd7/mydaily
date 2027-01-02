@@ -604,6 +604,10 @@ class WhatsAppCommandService
             'silver-palace' => 'silver-palace',
             'silverpalace' => 'silver-palace',
             'sp' => 'silver-palace',
+            'fgo-na' => 'fgo-na',
+            'fgona' => 'fgo-na',
+            'fgo' => 'fgo-na',
+            'fate' => 'fgo-na',
         ];
 
         return $aliases[$key] ?? null;
