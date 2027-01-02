@@ -587,6 +587,7 @@ class WhatsAppCommandService
             'endfield' => ['label' => 'Endfield', 'reset_hour' => 3, 'daily' => 'Misi Harian', 'weekly' => 'Misi Mingguan'],
             'starrail' => ['label' => 'Star Rail', 'reset_hour' => 3, 'daily' => 'Misi Harian', 'weekly' => 'Misi Mingguan'],
             'silver-palace' => ['label' => 'Silver Palace', 'reset_hour' => 3, 'daily' => 'Misi Harian', 'weekly' => 'Misi Mingguan'],
+            'fgo-na' => ['label' => 'FGO NA', 'reset_hour' => 11, 'daily' => 'Misi Harian', 'weekly' => 'Misi Mingguan'],
         ];
     }
 
