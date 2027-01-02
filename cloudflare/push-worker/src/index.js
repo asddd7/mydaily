@@ -1377,6 +1377,7 @@ const GAME_REMINDER_RULES = {
     endfield: { label: 'Endfield', resetHour: 3 },
     starrail: { label: 'Star Rail', resetHour: 3 },
     'silver-palace': { label: 'Silver Palace', resetHour: 3 },
+    'fgo-na': { label: 'FGO NA', resetHour: 11 },
 };
 
 function jakartaWeekday(date) {
