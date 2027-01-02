@@ -19,6 +19,7 @@ class GameController extends Controller
         'endfield' => 'Arknights: Endfield',
         'starrail' => 'Honkai: Star Rail',
         'silver-palace' => 'Silver Palace',
+        'fgo-na' => 'Fate/Grand Order NA',
     ];
 
     private function gamesList(): array
@@ -89,6 +90,22 @@ class GameController extends Controller
                         'title' => 'Misi contoh: Daily Training',
                         'description' => 'Contoh misi harian sebelum reset.',
                         'ends_at' => now()->addHours(6)->toIso8601String(),
+                    ],
+                ],
+            ],
+            [
+                'key' => 'fgo-na',
+                'name' => 'Fate/Grand Order NA',
+                'short_name' => 'FGO NA',
+                'accent' => '#b91c1c',
+                'description' => 'Event aktif dan mendatang di server North America. Waktu mengikuti data resmi FGO NA.',
+                'activity_api_url' => 'https://api.atlasacademy.io/export/NA/basic_event.json',
+                'items' => [
+                    [
+                        'type' => 'event',
+                        'title' => 'Memuat event FGO NA…',
+                        'description' => 'Mengambil jadwal event server North America.',
+                        'ends_at' => now()->addDay()->toIso8601String(),
                     ],
                 ],
             ],
@@ -169,6 +186,7 @@ class GameController extends Controller
             'endfield' => ['reset_hour' => 3, 'daily' => 'Misi Harian', 'weekly' => 'Misi Mingguan'],
             'starrail' => ['reset_hour' => 3, 'daily' => 'Misi Harian', 'weekly' => 'Misi Mingguan'],
             'silver-palace' => ['reset_hour' => 3, 'daily' => 'Misi Harian', 'weekly' => 'Misi Mingguan'],
+            'fgo-na' => ['reset_hour' => 11, 'daily' => 'Misi Harian', 'weekly' => 'Misi Mingguan'],
         ];
 
         foreach ($rules as $gameKey => $rule) {

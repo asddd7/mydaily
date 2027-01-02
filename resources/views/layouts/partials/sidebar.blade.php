@@ -19,6 +19,7 @@
                 'arknights' => 'Arknights',
                 'endfield' => 'Arknights: Endfield',
                 'starrail' => 'Honkai: Star Rail',
+                'fgo-na' => 'Fate/Grand Order NA',
                 'silver-palace' => 'Silver Palace',
             ] as $gameKey => $gameName)
                 <a href="{{ route('games.index', ['game' => $gameKey]) }}" @class(['active' => request()->routeIs('games.*') && request()->query('game') === $gameKey])>

@@ -508,10 +508,8 @@ class WhatsAppCommandService
     {
         $this->syncGameDefaultMissions($userId);
 
-        $gameKeys = array_keys($this->gameRules());
         $updated = DB::table('game_activities')
             ->where('user_id', $userId)
-            ->whereIn('game_key', $gameKeys)
             ->where('routine_key', $routineKey)
             ->update(['is_completed' => $isDone, 'updated_at' => now()]);
 
@@ -589,6 +587,7 @@ class WhatsAppCommandService
             'endfield' => ['label' => 'Endfield', 'reset_hour' => 3, 'daily' => 'Misi Harian', 'weekly' => 'Misi Mingguan'],
             'starrail' => ['label' => 'Star Rail', 'reset_hour' => 3, 'daily' => 'Misi Harian', 'weekly' => 'Misi Mingguan'],
             'silver-palace' => ['label' => 'Silver Palace', 'reset_hour' => 3, 'daily' => 'Misi Harian', 'weekly' => 'Misi Mingguan'],
+            'fgo-na' => ['label' => 'FGO NA', 'reset_hour' => 11, 'daily' => 'Misi Harian', 'weekly' => 'Misi Mingguan'],
         ];
     }
 
@@ -605,6 +604,10 @@ class WhatsAppCommandService
             'silver-palace' => 'silver-palace',
             'silverpalace' => 'silver-palace',
             'sp' => 'silver-palace',
+            'fgo-na' => 'fgo-na',
+            'fgona' => 'fgo-na',
+            'fgo' => 'fgo-na',
+            'fate' => 'fgo-na',
         ];
 
         return $aliases[$key] ?? null;
